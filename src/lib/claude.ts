@@ -253,8 +253,8 @@ export async function generateJsonClaude(
 /** ถามแบบให้ค้นเว็บก่อนตอบ แล้วรับ JSON กลับมา (ค้นได้หลายครั้งในคำขอเดียว) */
 export async function generateJsonWebClaude(key: string, model: string, prompt: string, schema: object): Promise<any> {
   const webSearch = isHaiku(model)
-    ? ({ type: 'web_search_20250305', name: 'web_search', max_uses: 8 } as const)
-    : ({ type: 'web_search_20260209', name: 'web_search', max_uses: 8 } as const)
+    ? ({ type: 'web_search_20250305', name: 'web_search', max_uses: 10 } as const)
+    : ({ type: 'web_search_20260209', name: 'web_search', max_uses: 10 } as const)
   const messages: Anthropic.Beta.Messages.BetaMessageParam[] = [{ role: 'user', content: prompt + jsonOnly(schema) }]
   try {
     const c = client(key)

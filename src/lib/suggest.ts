@@ -104,7 +104,7 @@ export function buildSuggestPrompt(
     `year ${q(book.year ?? '', 8)} | ISBN ${q(book.isbn ?? '', 20)} | tags ${q(book.tags.join(', '), 80)} | ` +
     `about ${q([book.synopsis || book.blurb, book.reviewSummary].filter(Boolean).join(' / '), 400)}\n\n` +
     (web
-      ? 'You can search the web. Unless you already know this book well, look it up first (by ISBN, or by the exact title with the author) ' +
+      ? 'You can search the web, and you must use it: look this book up first (by ISBN, or by the exact title with the author), even if you think you know it, ' +
         'and decide the category by what the book is actually about, not by words in its title.\n'
       : 'Decide the category by what the book is actually about, using every field together, not by words in its title.\n') +
     `Categories already in use: ${known.map((k) => JSON.stringify(k)).join(', ') || '(none yet)'}.\n` +

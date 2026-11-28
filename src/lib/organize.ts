@@ -82,8 +82,8 @@ export const DEFAULT_LIMIT = 12
 
 /** จำนวนเล่มต่อการจัดหมวดหนึ่งครั้ง */
 export const BATCH = 20
-/** ชุดที่ให้ AI ค้นเว็บสอบทวน: เล็กลง จะได้มีเวลาค้นต่อเล่มมากขึ้น */
-export const WEB_BATCH = 10
+/** ชุดที่ให้ AI ค้นเว็บสอบทวนทุกเล่ม: ชุดเล็ก ค้นได้ครบทุกเล่มในคำขอเดียว */
+export const WEB_BATCH = 5
 
 /** แบ่งรายการเป็นชุด */
 export function batches<T>(rows: T[], size = BATCH): T[][] {
@@ -171,10 +171,11 @@ export function buildCategoryPrompt(books: Book[], known: string[], limit = DEFA
     '(a novel titled "ประวัติศาสตร์…" is still a novel; a memoir is not a how-to book). ' +
     'The same author or series usually belongs in one category unless the fields show otherwise. ' +
     (opt.web
-      ? 'You can search the web. For every book whose subject you are not sure of from the fields, look it up before ' +
-        'deciding: search by ISBN, or by the exact title with the author (Thai bookstores, publisher pages and library ' +
-        'catalogues are good sources), and classify by what you find. Do not spend searches on books you already know ' +
-        'well. If the web shows nothing, choose the closest broad category from the fields rather than leaving the book out.\n'
+      ? 'You can search the web, and you must use it: look up EVERY book in the list before deciding its category. ' +
+        'Search by ISBN when there is one, otherwise by the exact title together with the author (Thai bookstores, ' +
+        'publisher pages and library catalogues are good sources). Do not rely on memory or on the title alone, even ' +
+        'for books you think you know. Classify each book by what the search shows it is about. Only when the web ' +
+        'shows nothing for a book, choose the closest broad category from the fields rather than leaving it out.\n'
       : 'Use what you know about the title, author and publisher; when a book is unfamiliar, choose the closest broad ' +
         'category from the fields rather than leaving it out.\n') +
     'Answer as "groups": one entry per category with the list of book codes in it. Every code appears exactly once.'

@@ -223,6 +223,7 @@ test('คำแนะนำการจัดเก็บจากกฎ แล�
   // ค้นเว็บได้: สั่งให้สอบทวน และแนบตัวอย่างการจัดหมวดของผู้ใช้
   const web = buildCategoryPrompt(group, ['นิยาย'], 12, { web: true, examples: new Map([['นิยาย', ['ข้างหลังภาพ']], ['หมวดที่ไม่มีแล้ว', ['x']]]) })
   expect(web.prompt).toContain('You can search the web')
+  expect(web.prompt).toContain('look up EVERY book')
   expect(web.prompt).toContain('"นิยาย": "ข้างหลังภาพ"')
   expect(web.prompt).not.toContain('หมวดที่ไม่มีแล้ว')
   expect(cat.prompt).not.toContain('You can search the web')

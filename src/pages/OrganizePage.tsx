@@ -204,14 +204,25 @@ export function OrganizePage() {
     () => new Map([...movesByDest].map(([dest, moves]) => [dest, moves.map((m) => byId.get(m.bookId)).filter((b): b is Book => Boolean(b))])),
     [movesByDest, byId],
   )
+  // ใต้ชื่อหนังสือในกลุ่มหมวด: หมวดเดิม (ถ้ามี) ชื่อหมวดใหม่อยู่ที่หัวกลุ่มแล้ว
   const catSub = useCallback(
     (b: Book) => {
       const now = (b.categoryId && categories.find((c) => c.id === b.categoryId)?.name) || ''
-      const next = suggested.get(b.id) ?? ''
-      return now ? t.organize.catChange(now, next) : next
+      return [b.authors, now ? t.organize.catWas(now) : ''].filter(Boolean).join(' · ')
     },
-    [suggested, categories],
+    [categories],
   )
+  // ข้อเสนอจัดหมวด จัดกลุ่มตามหมวด: หมวดที่มีหนังสือมากอยู่บน
+  const catGroups = useMemo(() => {
+    const out = new Map<string, Book[]>()
+    for (const b of catBooks) {
+      const name = suggested.get(b.id) ?? ''
+      const list = out.get(name)
+      if (list) list.push(b)
+      else out.set(name, [b])
+    }
+    return [...out].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], 'th'))
+  }, [catBooks, suggested])
   const placeNames = useMemo(() => new Map(places.map((p) => [p.id, placeLabel(p, bookcases)])), [places, bookcases])
   const moveSub = useCallback(
     (b: Book) => `${b.takenAt ? t.organize.inHand : ((b.placeId && placeNames.get(b.placeId)) || t.library.noPlace)} · ${moveOf.get(b.id)?.reason ?? ''}`,
@@ -366,7 +377,7 @@ export function OrganizePage() {
       // หมวดเต็มเพดานแล้ว AI ยังเสนอหมวดใหม่: เล่มเหล่านั้นยังไม่ได้หมวด บอกให้รู้และบอกทางแก้
       else if (dropped > 0) setPartial(t.organize.capDropped(dropped, limit))
       else if (webNote) setPartial(webNote)
-      else if (recheck && scope !== 'places') setPartial(t.organize.rechecked(checked, suggestions.length))
+      else if (recheck && scope !== 'places') setPartial(t.organize.rechecked(checked, suggestions.filter((c) => !catName(byId.get(c.bookId))).length, suggestions.filter((c) => catName(byId.get(c.bookId))).length))
       setPlan({ ...layout, categories: suggestions })
       setPickedCats(new Set(suggestions.map((c) => c.bookId)))
       setPickedMoves(new Set(layout.moves.map((m) => m.bookId)))
@@ -479,7 +490,7 @@ export function OrganizePage() {
       {aiOn() && (
       <section>
         <h2>{t.organize.scopeAi[scope]}</h2>
-        <p className="muted">{scope === 'all' ? t.organize.aiHint(BATCH) : t.organize.scopeHint[scope]}</p>
+        <p className="muted">{scope === 'all' ? t.organize.aiHint(BATCH) : scope === 'categories' && recheck ? t.organize.recheckLead : t.organize.scopeHint[scope]}</p>
         {error && (
           <p className="error" role="alert">
             {error}
@@ -576,7 +587,7 @@ export function OrganizePage() {
             {plan.categories.length > 0 && (
               <div className="card">
                 <div className="section-head">
-                  <h3>{t.organize.categories(plan.categories.length)}</h3>
+                  <h3>{t.organize.categoriesIn(plan.categories.length, catGroups.length)}</h3>
                   <span className="actions">
                     <button className="link-btn" onClick={() => setPickedCats(new Set(plan.categories.map((c) => c.bookId)))}>
                       {t.organize.selectAll}
@@ -586,12 +597,41 @@ export function OrganizePage() {
                     </button>
                   </span>
                 </div>
-                <PickList
-                  books={catBooks}
-                  picked={pickedCats}
-                  onToggle={toggleCat}
-                  sub={catSub}
-                />
+                <p className="muted">{t.organize.catPickHint}</p>
+                {/* แสดงเป็นหมวด แล้วหนังสือในหมวดอยู่ข้างใต้ (หมวดเล็กเปิดไว้ให้) ติ๊กที่ชื่อหมวด = เลือกทั้งหมวด */}
+                {catGroups.map(([name, list]) => {
+                  const ids = list.map((b) => b.id)
+                  const chosen = ids.filter((id) => pickedCats.has(id)).length
+                  return (
+                    <div key={name} className="dest-group">
+                      <label className="check dest-head">
+                        <input
+                          type="checkbox"
+                          checked={chosen === ids.length}
+                          ref={(el) => {
+                            if (el) el.indeterminate = chosen > 0 && chosen < ids.length
+                          }}
+                          onChange={() =>
+                            setPickedCats((cur) => {
+                              const next = new Set(cur)
+                              for (const id of ids) chosen === ids.length ? next.delete(id) : next.add(id)
+                              return next
+                            })
+                          }
+                        />
+                        <span>
+                          {name}
+                          {!categories.some((c) => c.name.toLowerCase() === name.toLowerCase()) && <span className="muted"> {t.book.tipNew}</span>}{' '}
+                          <span className="muted">{t.organize.pickedOf(chosen, ids.length)}</span>
+                        </span>
+                      </label>
+                      <details className="dest-books" open={ids.length <= 12 || undefined}>
+                        <summary>{t.organize.showBooks(ids.length)}</summary>
+                        <PickList books={list} picked={pickedCats} onToggle={toggleCat} sub={catSub} />
+                      </details>
+                    </div>
+                  )
+                })}
               </div>
             )}
 
