@@ -2934,3 +2934,27 @@ body.no-scroll {
 .organize-opts .muted {
   font-size: 0.85rem;
 }
+
+/* เลือกที่เก็บที่จะให้ AI จัด */
+.place-pick {
+  margin: 6px 0 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.place-pick > summary {
+  padding: 8px 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+.place-pick-group {
+  margin: 6px 0;
+  padding: 0;
+  border: 0;
+}
+.place-pick-group legend {
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}

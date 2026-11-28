@@ -174,6 +174,8 @@ export function OrganizePage() {
   // จัดหมวด: ให้ AI ค้นเว็บสอบทวนก่อน และตรวจทวนเล่มที่มีหมวดอยู่แล้วด้วยหรือไม่
   const [web, setWeb] = useState(true)
   const [recheck, setRecheck] = useState(false)
+  // จัดที่เก็บ: ที่เก็บที่ผู้ใช้ "ไม่" ให้จัด (ว่าง = จัดทุกที่ ที่เก็บที่สร้างใหม่จึงถูกรวมเอง)
+  const [off, setOff] = useState<Set<string>>(new Set())
   const scope: Scope = params.get('do') === 'categories' ? 'categories' : params.get('do') === 'places' ? 'places' : 'all'
   const [pickedMoves, setPickedMoves] = useState<Set<string>>(new Set())
   // ปลายทางที่ผู้ใช้เปลี่ยนเอง: ปลายทางตามแผน → ที่เก็บที่เลือกแทน (แผนใหม่เริ่มจากว่าง)
@@ -238,6 +240,11 @@ export function OrganizePage() {
   // ปลายทางของเล่มที่ออกจากกล่อง: ชั้นและลิ้นชัก (กองไม่อยู่ในการจัดระเบียบ)
   // ปลายทางที่เลือกในแผนย้าย: ไม่รวมกอง (กองไม่อยู่ในการจัดระเบียบ ลำดับในกองต้องไม่ถูกเรียงใหม่)
   const destGroups = groups.filter((g) => g.title !== t.places.piles)
+  // ที่เก็บที่เลือกจัดได้ (ชั้น ลิ้นชัก กล่อง) และจำนวนเล่มในแต่ละที่
+  const pickable = destGroups.flatMap((g) => g.options)
+  const offCount = pickable.filter((o) => off.has(o.id)).length
+  const countIn = new Map<string, number>()
+  for (const b of books) if (b.placeId) countIn.set(b.placeId, (countIn.get(b.placeId) ?? 0) + 1)
   /** ปลายทางที่ใช้จริงของกลุ่ม: ที่ผู้ใช้เลือกแทน ถ้าที่นั้นยังอยู่ ไม่อย่างนั้นใช้ตามแผน */
   const targetOf = (dest: string) => {
     const to = destTo.get(dest)
@@ -362,8 +369,11 @@ export function OrganizePage() {
             capacity.set(p.id, width * rowsOf(p))
             fits.set(p.id, Math.max(1, Math.floor((width * rowsOf(p)) / average)))
           }
-          const input = buildLayoutPrompt(all, places, bookcases, categoryOf, mode, fits)
-          layout = planMoves(await askJson(input.prompt, layoutSchema), input, all, places, sessions, categoryOf, { mode, seriesName, capacity })
+          // จัดเฉพาะที่เก็บที่เลือก: ดูหนังสือที่ยังไม่มีที่เก็บกับหนังสือในที่เก็บที่เลือก และวางลงในที่เก็บที่เลือกเท่านั้น
+          const usePlaces = places.filter((p) => !off.has(p.id))
+          const useBooks = off.size ? all.filter((b) => !b.placeId || !off.has(b.placeId)) : all
+          const input = buildLayoutPrompt(useBooks, usePlaces, bookcases, categoryOf, mode, fits)
+          layout = planMoves(await askJson(input.prompt, layoutSchema), input, useBooks, usePlaces, sessions, categoryOf, { mode, seriesName, capacity })
           setPlannedCats(categoryOf)
         } catch (e) {
           firstError ??= e
@@ -519,6 +529,45 @@ export function OrganizePage() {
             <p className="muted">{t.organize.modeHint[mode]}</p>
           </div>
         )}
+        {!plan && scope !== 'categories' && pickable.length > 1 && (
+          <details className="place-pick" open={pickable.length <= 8 || undefined}>
+            <summary>{t.organize.placePick(pickable.length - offCount, pickable.length)}</summary>
+            <p className="muted">{t.organize.placePickHint}</p>
+            <p className="actions">
+              <button type="button" className="link-btn" disabled={busy} onClick={() => setOff(new Set())}>
+                {t.organize.selectAll}
+              </button>
+              <button type="button" className="link-btn" disabled={busy} onClick={() => setOff(new Set(pickable.map((o) => o.id)))}>
+                {t.organize.selectNone}
+              </button>
+            </p>
+            {destGroups.map((g) => (
+              <fieldset key={g.title} className="place-pick-group">
+                <legend>{g.title}</legend>
+                {g.options.map((o) => (
+                  <label key={o.id} className="check">
+                    <input
+                      type="checkbox"
+                      checked={!off.has(o.id)}
+                      disabled={busy}
+                      onChange={() =>
+                        setOff((cur) => {
+                          const next = new Set(cur)
+                          if (!next.delete(o.id)) next.add(o.id)
+                          return next
+                        })
+                      }
+                    />
+                    <span>
+                      {o.label} <span className="muted">{t.dash.books(countIn.get(o.id) ?? 0)}</span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+            ))}
+          </details>
+        )}
+        {!plan && scope !== 'categories' && pickable.length > 0 && offCount === pickable.length && <p className="error">{t.organize.placePickNone}</p>}
         {!plan && scope !== 'places' && (
           <div className="organize-opts">
             <label className="check">
@@ -538,7 +587,11 @@ export function OrganizePage() {
           </div>
         )}
         {!plan && (
-          <button className="btn primary" disabled={busy || !aiReady() || books.length === 0} onClick={analyse}>
+          <button
+            className="btn primary"
+            disabled={busy || !aiReady() || books.length === 0 || (scope !== 'categories' && pickable.length > 0 && offCount === pickable.length)}
+            onClick={analyse}
+          >
             {busy ? t.organize.aiBusy : t.organize.aiRun}
           </button>
         )}
