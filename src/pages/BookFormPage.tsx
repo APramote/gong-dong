@@ -21,7 +21,8 @@ import { timeAgo } from '../lib/stats'
 import { placeLabel } from '../placeLabel'
 import { resizeImage, COVER_QUALITY, COVER_SIDE } from '../lib/image'
 import { lookupIsbnStatus, normalizeIsbn } from '../lib/isbn'
-import { aiOn, aiReady, askJson, enrich } from '../lib/ai'
+import { aiOn, aiReady, askJson, askJsonWeb, enrich } from '../lib/ai'
+import { AiError } from '../lib/aiCommon'
 import { loadSettings } from '../lib/settings'
 import { aiErrorText } from '../lib/aiError'
 import { MAX_VOLUMES } from '../lib/series'
@@ -267,8 +268,19 @@ export function BookFormPage() {
       const [cats, allBooks] = await Promise.all([repo.listCategories(), repo.listBooks()])
       const tags = tagsText.split(',').map((x) => x.trim()).filter(Boolean)
       // เล่มในมือ: ที่เก็บล็อกอยู่ ถามแค่หมวด
-      const input = buildSuggestPrompt({ ...form, id, tags, pages: form.pages }, cats, places, bookcases, allBooks, loadSettings().maxCategories, !live?.takenAt)
-      const r = readSuggestion(await askJson(input.prompt, suggestSchema), input)
+      const ask = (web: boolean) =>
+        buildSuggestPrompt({ ...form, id, tags, pages: form.pages }, cats, places, bookcases, allBooks, loadSettings().maxCategories, !live?.takenAt, web)
+      // สอบทวนกับอินเทอร์เน็ตก่อน ค้นไม่ได้ (โควตาค้นเว็บหมด รุ่นไม่รองรับ) ใช้ข้อมูลในฟอร์มแทน
+      let input = ask(true)
+      let data: unknown
+      try {
+        data = await askJsonWeb(input.prompt, suggestSchema)
+      } catch (e) {
+        if (e instanceof AiError && ['off', 'no-key', 'bad-key', 'credit', 'network'].includes(e.kind)) throw e
+        input = ask(false)
+        data = await askJson(input.prompt, suggestSchema)
+      }
+      const r = readSuggestion(data, input)
       if (!r.category && !r.placeId) setTipMsg(t.book.tipNone)
       else setTip(r)
     } catch (e) {

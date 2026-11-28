@@ -2923,3 +2923,14 @@ body.no-scroll {
   margin-top: 8px;
   flex-wrap: wrap;
 }
+
+/* ตัวเลือกของการจัดหมวดโดย AI */
+.organize-opts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 6px 0 10px;
+}
+.organize-opts .muted {
+  font-size: 0.85rem;
+}

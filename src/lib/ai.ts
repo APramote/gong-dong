@@ -1,5 +1,5 @@
 import { AiError, type BookcaseScan, type CoverBook, type Enrichment, type RecognizedBook } from './aiCommon'
-import { enrichBook, generateJson, listModels, recognizeBooks, recognizeCovers, scanBookcase } from './gemini'
+import { enrichBook, generateJson, listModels, recognizeBooks, recognizeCovers, scanBookcase, generateJsonWeb } from './gemini'
 import { loadSettings, type Settings } from './settings'
 
 /** ใช้ผู้ให้บริการ AI ตามที่เลือกในหน้าตั้งค่า — โหลด Claude SDK เฉพาะตอนใช้ Claude */
@@ -74,6 +74,14 @@ export async function askJson<T>(prompt: string, schema: object, imageBase64?: s
   return s.provider === 'claude'
     ? (await claude()).generateJsonClaude(s.claudeKey, s.claudeModel, prompt, schema, imageBase64)
     : generateJson(s.geminiKey, s.geminiModel, prompt, schema, imageBase64)
+}
+
+/** เหมือน askJson แต่ให้ AI ค้นเว็บสอบทวนก่อนตอบ (ช้ากว่า และใช้โควตาค้นเว็บ) */
+export async function askJsonWeb<T>(prompt: string, schema: object): Promise<T> {
+  const s = active()
+  return s.provider === 'claude'
+    ? (await claude()).generateJsonWebClaude(s.claudeKey, s.claudeModel, prompt, schema)
+    : generateJsonWeb(s.geminiKey, s.geminiModel, prompt, schema)
 }
 
 /** ข้อความที่อ่านได้จากรูปหน้าหนังสือ แยกเป็นย่อหน้า พร้อมเลขหน้าถ้าเห็น */

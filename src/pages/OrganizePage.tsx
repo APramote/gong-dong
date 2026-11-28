@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { repo } from '../db/repo'
 import type { Book } from '../db/types'
-import { aiOn, aiReady, askJson } from '../lib/ai'
+import { aiOn, aiReady, askJson, askJsonWeb } from '../lib/ai'
 import { aiErrorText } from '../lib/aiError'
 import { AiError } from '../lib/aiCommon'
 import {
@@ -12,6 +12,8 @@ import {
   BATCH,
   batches,
   buildCategoryPrompt,
+  categoryExamples,
+  WEB_BATCH,
   buildLayoutPrompt,
   buildMergePrompt,
   capCategories,
@@ -169,6 +171,9 @@ export function OrganizePage() {
   const [pickedCats, setPickedCats] = useState<Set<string>>(new Set())
   // ขอบเขตงานของ AI: ทั้งหมวดและที่เก็บ เฉพาะหมวด หรือเฉพาะที่เก็บ (เลือกจากลิงก์ที่เปิดมา เปลี่ยนในหน้าได้)
   const [params, setParams] = useSearchParams()
+  // จัดหมวด: ให้ AI ค้นเว็บสอบทวนก่อน และตรวจทวนเล่มที่มีหมวดอยู่แล้วด้วยหรือไม่
+  const [web, setWeb] = useState(true)
+  const [recheck, setRecheck] = useState(false)
   const scope: Scope = params.get('do') === 'categories' ? 'categories' : params.get('do') === 'places' ? 'places' : 'all'
   const [pickedMoves, setPickedMoves] = useState<Set<string>>(new Set())
   // ปลายทางที่ผู้ใช้เปลี่ยนเอง: ปลายทางตามแผน → ที่เก็บที่เลือกแทน (แผนใหม่เริ่มจากว่าง)
@@ -199,7 +204,14 @@ export function OrganizePage() {
     () => new Map([...movesByDest].map(([dest, moves]) => [dest, moves.map((m) => byId.get(m.bookId)).filter((b): b is Book => Boolean(b))])),
     [movesByDest, byId],
   )
-  const catSub = useCallback((b: Book) => suggested.get(b.id) ?? '', [suggested])
+  const catSub = useCallback(
+    (b: Book) => {
+      const now = (b.categoryId && categories.find((c) => c.id === b.categoryId)?.name) || ''
+      const next = suggested.get(b.id) ?? ''
+      return now ? t.organize.catChange(now, next) : next
+    },
+    [suggested, categories],
+  )
   const placeNames = useMemo(() => new Map(places.map((p) => [p.id, placeLabel(p, bookcases)])), [places, bookcases])
   const moveSub = useCallback(
     (b: Book) => `${b.takenAt ? t.organize.inHand : ((b.placeId && placeNames.get(b.placeId)) || t.library.noPlace)} · ${moveOf.get(b.id)?.reason ?? ''}`,
@@ -240,14 +252,19 @@ export function OrganizePage() {
     let firstError: unknown = null
     try {
       // ขั้นที่ 1: จัดหมวดเล่มที่ยังไม่มีหมวด ทีละชุด (หมวดจากชุดก่อนส่งต่อให้ชุดถัดไปใช้ชื่อเดียวกัน)
-      const todo = scope === 'places' ? [] : all.filter((b) => !b.categoryId)
+      const todo = scope === 'places' ? [] : all.filter((b) => recheck || !b.categoryId)
       const withLayout = scope !== 'categories' && places.length > 0
       const known = categories.map((c) => c.name)
       let suggestions: OrganizePlan['categories'] = []
       const existing = categories.map((c) => c.name)
       const limit = Math.max(existing.length, loadSettings().maxCategories)
       let attempted = 0
-      const groups = batches(todo)
+      const groups = batches(todo, web ? WEB_BATCH : BATCH)
+      // ตัวอย่างการจัดหมวดของผู้ใช้เอง (ไม่รวมเล่มที่กำลังถูกตรวจทวน) ให้ AI จัดตามแนวเดียวกัน
+      const examples = categoryExamples(all, catName, new Set(recheck ? todo.map((b) => b.id) : []))
+      let useWeb = web
+      let webFails = 0
+      let webNote = ''
       const steps = groups.length + (withLayout ? 1 : 0)
       // ไม่มีอะไรให้ AI ทำ (ทุกเล่มมีหมวดแล้ว หรือยังไม่มีที่เก็บ): บอกเลย ไม่สร้างแผนเปล่าที่ทำให้ถูกถามตอนออกจากหน้า
       if (steps === 0) return setDone(scope === 'places' || (scope === 'all' && todo.length === 0) ? t.organize.nothingPlaces : t.organize.nothingCats)
@@ -259,8 +276,24 @@ export function OrganizePage() {
         setProgress(t.organize.progressCats(attempted, todo.length))
         attempted += group.length
         try {
-          const input = buildCategoryPrompt(group, known, limit)
-          for (const c of readCategories(await askJson(input.prompt, categorySchema), input)) {
+          let raw: unknown
+          if (useWeb) {
+            try {
+              const input = buildCategoryPrompt(group, known, limit, { web: true, seriesName, examples })
+              raw = { input, data: await askJsonWeb(input.prompt, categorySchema) }
+              webFails = 0
+            } catch (e) {
+              // ค้นเว็บไม่ได้ (โควตาค้นเว็บหมด รุ่นไม่รองรับ คำตอบอ่านไม่ได้): จัดต่อโดยไม่ค้นเว็บ ข้อผิดพลาดร้ายแรง (key เครดิต) ไม่ลองซ้ำ
+              const kind = (e as AiError)?.kind
+              if (e instanceof AiError && ['off', 'no-key', 'bad-key', 'credit'].includes(kind)) throw e
+              // โควตาค้นเว็บหมด หรือค้นไม่ได้สองชุดติด: ชุดที่เหลือไม่ต้องลองค้นอีก (ขัดข้องชั่วคราวครั้งเดียว ชุดถัดไปยังลองค้น)
+              if (kind === 'quota' || ++webFails >= 2) useWeb = false
+              webNote = t.organize.webOff
+            }
+          }
+          const input = (raw as { input: ReturnType<typeof buildCategoryPrompt> } | undefined)?.input ?? buildCategoryPrompt(group, known, limit, { seriesName, examples })
+          const data = raw ? (raw as { data: unknown }).data : await askJson(input.prompt, categorySchema)
+          for (const c of readCategories(data, input)) {
             // ใช้ตัวสะกดเดียวกับหมวดที่รู้จักแล้ว ("Manga" กับ "manga" คือหมวดเดียวกัน)
             const same = known.find((k) => k.toLowerCase() === c.category.toLowerCase())
             if (!same) known.push(c.category)
@@ -294,6 +327,10 @@ export function OrganizePage() {
       const before = suggestions.length
       suggestions = capCategories(suggestions, existing, limit)
       const dropped = before - suggestions.length
+      // ตรวจทวน: เสนอเฉพาะเล่มที่ AI เห็นว่าควรเปลี่ยนหมวด
+      const sameAsNow = (c: { bookId: string; category: string }) => catName(byId.get(c.bookId)).toLowerCase() === c.category.toLowerCase()
+      const checked = suggestions.length
+      if (recheck) suggestions = suggestions.filter((c) => !sameAsNow(c))
 
       // ขั้นที่ 2: ให้ AI วางผังระดับหมวด แล้วแอปคิดการย้ายรายเล่มเอง
       let layout: Pick<OrganizePlan, 'summary' | 'tips' | 'moves'> = { summary: '', tips: [], moves: [] }
@@ -328,6 +365,8 @@ export function OrganizePage() {
       if (firstError) setPartial(t.organize.partial(suggestions.length, todo.length, aiErrorText(firstError)))
       // หมวดเต็มเพดานแล้ว AI ยังเสนอหมวดใหม่: เล่มเหล่านั้นยังไม่ได้หมวด บอกให้รู้และบอกทางแก้
       else if (dropped > 0) setPartial(t.organize.capDropped(dropped, limit))
+      else if (webNote) setPartial(webNote)
+      else if (recheck && scope !== 'places') setPartial(t.organize.rechecked(checked, suggestions.length))
       setPlan({ ...layout, categories: suggestions })
       setPickedCats(new Set(suggestions.map((c) => c.bookId)))
       setPickedMoves(new Set(layout.moves.map((m) => m.bookId)))
@@ -467,6 +506,24 @@ export function OrganizePage() {
               ))}
             </div>
             <p className="muted">{t.organize.modeHint[mode]}</p>
+          </div>
+        )}
+        {!plan && scope !== 'places' && (
+          <div className="organize-opts">
+            <label className="check">
+              <input type="checkbox" checked={web} disabled={busy} onChange={(e) => setWeb(e.target.checked)} />
+              <span>
+                {t.organize.web}
+                <span className="muted"> {t.organize.webHint}</span>
+              </span>
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={recheck} disabled={busy} onChange={(e) => setRecheck(e.target.checked)} />
+              <span>
+                {t.organize.recheck}
+                <span className="muted"> {t.organize.recheckHint}</span>
+              </span>
+            </label>
           </div>
         )}
         {!plan && (

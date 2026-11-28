@@ -303,3 +303,20 @@ export function cleanCovers(rows: unknown): CoverBook[] {
     })
     .filter((b) => b.title)
 }
+
+// ---------- คำตอบ JSON จากการเรียกที่ค้นเว็บ (ใช้ schema บังคับรูปแบบไม่ได้) ----------
+
+/** ต่อท้ายคำถาม: ให้ตอบเป็น JSON ตามรูปแบบนี้เท่านั้น */
+export const jsonOnly = (schema: object) =>
+  '\n\nAnswer with ONLY one JSON object (no markdown, no commentary, no citations) that matches this JSON Schema:\n' + JSON.stringify(schema)
+
+/** ดึง JSON ออกจากข้อความคำตอบ (อาจมีข้อความหรือ ``` ปน) */
+export function parseJsonText(text: string): any {
+  const start = text.indexOf('{')
+  const end = text.lastIndexOf('}')
+  try {
+    return JSON.parse(text.slice(start, end + 1))
+  } catch {
+    throw new AiError('other', 'unreadable response')
+  }
+}

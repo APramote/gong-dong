@@ -15,8 +15,7 @@ import {
   parseEnrichmentText,
   recognizePrompt,
   type Enrichment,
-  type RecognizedBook,
-} from './aiCommon'
+  type RecognizedBook, jsonOnly, parseJsonText } from './aiCommon'
 
 const isHaiku = (model: string) => model.startsWith('claude-haiku')
 
@@ -246,6 +245,31 @@ export async function generateJsonClaude(
     } catch {
       throw new AiError('other', 'unreadable response')
     }
+  } catch (e) {
+    throw toAiError(e)
+  }
+}
+
+/** ถามแบบให้ค้นเว็บก่อนตอบ แล้วรับ JSON กลับมา (ค้นได้หลายครั้งในคำขอเดียว) */
+export async function generateJsonWebClaude(key: string, model: string, prompt: string, schema: object): Promise<any> {
+  const webSearch = isHaiku(model)
+    ? ({ type: 'web_search_20250305', name: 'web_search', max_uses: 8 } as const)
+    : ({ type: 'web_search_20260209', name: 'web_search', max_uses: 8 } as const)
+  const messages: Anthropic.Beta.Messages.BetaMessageParam[] = [{ role: 'user', content: prompt + jsonOnly(schema) }]
+  try {
+    const c = client(key)
+    // การค้นเว็บอาจหยุดกลางทาง (pause_turn) ส่งคำตอบเดิมกลับไปเพื่อให้ทำต่อ
+    for (let round = 0; round < 4; round++) {
+      const res = await c.beta.messages.create({ model, max_tokens: 16000, ...fallback(model), tools: [webSearch], messages })
+      if (res.stop_reason === 'refusal') throw new AiError('refusal')
+      if (res.stop_reason === 'pause_turn') {
+        messages.push({ role: 'assistant', content: res.content as never })
+        continue
+      }
+      if (res.stop_reason === 'max_tokens') throw new AiError('other', 'response too long')
+      return parseJsonText(textOf(res.content))
+    }
+    throw new AiError('other', 'web search did not finish')
   } catch (e) {
     throw toAiError(e)
   }

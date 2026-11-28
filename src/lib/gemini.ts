@@ -14,8 +14,7 @@ import {
   recognizePrompt,
   type Enrichment,
   type QuotaInfo,
-  type RecognizedBook,
-} from './aiCommon'
+  type RecognizedBook, jsonOnly, parseJsonText } from './aiCommon'
 
 export { AiError as GeminiError }
 export type { Enrichment, RecognizedBook }
@@ -278,4 +277,18 @@ export async function generateJson(
   } catch {
     throw new AiError('other', 'unreadable response')
   }
+}
+
+/**
+ * ถามแบบให้ค้นเว็บด้วย Google Search ก่อนตอบ แล้วรับ JSON กลับมา
+ * (การค้นเว็บใช้คู่กับ responseSchema ไม่ได้ในบางรุ่น จึงบอกรูปแบบในคำถามแทน)
+ */
+export async function generateJsonWeb(key: string, model: string, prompt: string, schema: object): Promise<any> {
+  const data = await call(`models/${model}:generateContent`, key, {
+    contents: [{ parts: [{ text: prompt + jsonOnly(schema) }] }],
+    tools: [{ google_search: {} }],
+    generationConfig: { temperature: 0 },
+  })
+  if (data?.candidates?.[0]?.finishReason === 'MAX_TOKENS') throw new AiError('other', 'response too long')
+  return parseJsonText((data?.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? '').join(''))
 }
