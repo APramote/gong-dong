@@ -657,3 +657,36 @@ test('เติมข้อมูลจาก AI: แท็กและคำโ
   await r.fillBook(c, { blurb: 'จากสำนักพิมพ์', blurbAi: false })
   expect((await r.getBook(c))!.aiFields ?? []).toEqual([])
 })
+
+test('รวมเล่มซ้ำ: เติมช่องว่าง ย้ายประวัติ สถานะ ข้อมูลนักสะสม และป้าย AI แล้วลบเล่มอื่น', async () => {
+  const shelf = await repo.addPlace('pile', { name: 'กอง', location: '', label: '' })
+  const keep = await repo.addBook({ ...emptyBook, title: 'ก', authors: 'ผู้แต่งเดิม', placeId: shelf })
+  const other = await repo.addBook({
+    ...emptyBook, title: 'ก', authors: 'อีกชื่อ', blurb: 'คำโปรย', aiFields: ['blurb'], price: 350, signed: true, boughtFrom: 'ร้าน',
+    status: 'reading', currentPage: 120, seriesId: 's9', seriesNo: 3,
+  })
+  await repo.takeBook(other)
+  expect(await repo.mergeBooks(keep, [other, keep, 'ไม่มีเล่มนี้'])).toBe(1)
+  const all = await repo.listBooks()
+  expect(all.map((b) => b.id)).toEqual([keep])
+  const k = all[0]
+  expect(k).toMatchObject({ authors: 'ผู้แต่งเดิม', blurb: 'คำโปรย', price: 350, signed: true, boughtFrom: 'ร้าน', status: 'reading', currentPage: 120, seriesId: 's9', seriesNo: 3 })
+  expect(k.aiFields).toEqual(['blurb'])
+  // เล่มที่ลบอยู่ในมือ: เล่มที่เก็บรับช่วงอยู่ในมือ จำที่เก็บเดิมไว้วางคืน และการหยิบที่ค้างอยู่ย้ายมาด้วย
+  expect(k.takenAt).toBeTruthy()
+  expect(k.placeId).toBeNull()
+  expect(k.takenFrom).toBe(shelf)
+  const open = (await repo.sessionsFor(keep)).filter((x) => x.endedAt === null)
+  expect(open).toHaveLength(1)
+})
+
+test('รวมเล่มซ้ำ: เลขเล่มของอีกชุดไม่ถูกนำมาใช้ และเล่มที่เก็บถูกลบไปแล้วไม่ทำอะไร', async () => {
+  const keep = await repo.addBook({ ...emptyBook, title: 'ข', seriesId: 's1' })
+  const other = await repo.addBook({ ...emptyBook, title: 'ข', seriesId: 's2', seriesNo: 5 })
+  await repo.mergeBooks(keep, [other])
+  expect((await repo.listBooks())[0]).toMatchObject({ id: keep, seriesId: 's1', seriesNo: null })
+  const third = await repo.addBook({ ...emptyBook, title: 'ข' })
+  await repo.deleteBook(keep)
+  expect(await repo.mergeBooks(keep, [third])).toBe(0)
+  expect((await repo.listBooks()).map((b) => b.id)).toEqual([third])
+})

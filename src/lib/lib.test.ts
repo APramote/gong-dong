@@ -8,7 +8,7 @@ import { dashboard } from './dashboard'
 import { yearReview } from './yearReview'
 import { emptyBook } from '../db/repo'
 import { buildSuggestPrompt, readSuggestion } from './suggest'
-import { bestOf, duplicateGroups, groupKey } from './duplicates'
+import { bestOf, duplicateGroups, pairKey } from './duplicates'
 import type { Book } from '../db/types'
 
 test('เลือกรุ่น Flash ตัวเสถียรที่เลขรุ่นสูงสุด', () => {
@@ -715,39 +715,45 @@ test('ผลค้นข้อมูลจาก AI: แยกคำโปรย
 
 {
   const bk = (id: string, title: string, over: Partial<Book> = {}): Book => ({ ...emptyBook, id, createdAt: Number(id.replace(/\D/g, '')) || 1, updatedAt: 1, deletedAt: null, title, ...over }) as Book
-  test('เล่มซ้ำ: ISBN เดียวกันหรือชื่อเดียวกัน ผู้แต่งไม่ขัดกัน', () => {
-    const books = [
+  const ids = (books: Book[], ignored?: Set<string>) => duplicateGroups(books, ignored).map((g) => g.map((b) => b.id).sort())
+  test('เล่มซ้ำ: ISBN เดียวกัน หรือชื่อตรงกันทั้งชื่อและผู้แต่งไม่ขัดกัน', () => {
+    const groups = ids([
       bk('b1', 'Sapiens', { isbn: '9780062316097' }),
       bk('b2', 'เซเปียนส์', { isbn: '0062316095' }),
       bk('b3', 'ข้างหลังภาพ', { authors: 'ศรีบูรพา' }),
       bk('b4', 'ข้างหลัง ภาพ'),
-      bk('b5', 'ข้างหลังภาพ', { authors: 'คนอื่น' }),
       bk('b6', 'สามก๊ก เล่ม 1'),
       bk('b7', 'สามก๊ก เล่ม 10'),
       bk('b8', 'คนละเรื่อง'),
-    ]
-    const groups = duplicateGroups(books).map((g) => g.map((b) => b.id).sort())
-    expect(groups).toContainEqual(['b1', 'b2'])
-    expect(groups.some((g) => g.includes('b3') && g.includes('b4'))).toBe(true)
-    expect(groups.flat()).not.toContain('b6')
-    expect(groups.flat()).not.toContain('b8')
+    ])
+    expect(groups).toEqual(expect.arrayContaining([['b1', 'b2'], ['b3', 'b4']]))
+    expect(groups).toHaveLength(2)
   })
-  test('เล่มซ้ำ: ISBN ต่างกัน เลขเล่มต่างกัน หรือกลุ่มที่บอกว่าไม่ซ้ำ ไม่นับ', () => {
-    const a = bk('b1', 'เรื่องเดียวกัน', { isbn: '9786160000012' })
-    const b = bk('b2', 'เรื่องเดียวกัน', { isbn: '9786160000029' })
-    expect(duplicateGroups([a, b])).toEqual([])
-    const c = bk('b3', 'การ์ตูน', { seriesNo: 1 })
-    const d = bk('b4', 'การ์ตูน', { seriesNo: 2 })
-    expect(duplicateGroups([c, d])).toEqual([])
+  test('เล่มซ้ำ: ไม่ต่อเป็นลูกโซ่ผ่านเล่มที่ข้อมูลขาด', () => {
+    // ผู้แต่งต่างกัน มีเล่มไม่ใส่ผู้แต่งคั่นกลาง: เล่มของผู้แต่งอีกคนต้องไม่อยู่ในกลุ่ม
+    for (const g of ids([bk('b1', 'ก', { authors: 'ศรีบูรพา' }), bk('b2', 'ก'), bk('b3', 'ก', { authors: 'คนอื่น' })])) expect(g).not.toEqual(expect.arrayContaining(['b1', 'b3']))
+    // ISBN ต่างกัน มีเล่มไม่มี ISBN คั่นกลาง
+    for (const g of ids([bk('b1', 'ข', { isbn: '9786160000012' }), bk('b2', 'ข'), bk('b3', 'ข', { isbn: '9786160000029' })])) expect(g).not.toEqual(expect.arrayContaining(['b1', 'b3']))
+    // เลขเล่มต่างกัน มีเล่มไม่มีเลขคั่นกลาง
+    for (const g of ids([bk('b1', 'ค', { seriesNo: 1 }), bk('b2', 'ค'), bk('b3', 'ค', { seriesNo: 2 })])) expect(g).not.toEqual(expect.arrayContaining(['b1', 'b3']))
+  })
+  test('เล่มซ้ำ: ภาคต่อ ชื่อที่มีสัญลักษณ์ คนละชุด และคู่ที่บอกว่าไม่ซ้ำ ไม่นับ', () => {
+    expect(ids([bk('b1', 'เพชรพระอุมา'), bk('b2', 'เพชรพระอุมา ตอนจบ')])).toEqual([])
+    expect(ids([bk('b1', 'C'), bk('b2', 'C++')])).toEqual([])
+    expect(ids([bk('b1', 'ง', { seriesId: 's1' }), bk('b2', 'ง', { seriesId: 's2' })])).toEqual([])
+    expect(ids([bk('b1', 'จ', { isbn: '9786160000012' }), bk('b2', 'จ', { isbn: '9786160000029' })])).toEqual([])
     const e = bk('b5', 'ซ้ำจริง')
     const f = bk('b6', 'ซ้ำจริง')
-    expect(duplicateGroups([e, f])).toHaveLength(1)
-    expect(duplicateGroups([e, f], new Set([groupKey([f, e])]))).toEqual([])
+    expect(ids([e, f])).toEqual([['b5', 'b6']])
+    expect(ids([e, f], new Set([pairKey('b6', 'b5')]))).toEqual([])
+    // เล่มที่สามเข้ามาทีหลัง: คู่ที่บอกว่าไม่ซ้ำยังแยกกันอยู่
+    for (const g of ids([e, f, bk('b7', 'ซ้ำจริง')], new Set([pairKey('b5', 'b6')]))) expect(g).not.toEqual(expect.arrayContaining(['b5', 'b6']))
   })
   test('เล่มซ้ำ: เล่มที่ควรเก็บคือเล่มที่ข้อมูลมากกว่า เท่ากันเลือกเล่มเก่า', () => {
     const thin = bk('b1', 'ก')
     const rich = bk('b2', 'ก', { authors: 'x', pages: 100, status: 'reading' })
     expect(bestOf([thin, rich]).id).toBe('b2')
     expect(bestOf([bk('b9', 'ก'), bk('b3', 'ก')]).id).toBe('b3')
+    expect(bestOf([bk('b1', 'ก', { authors: 'x' }), bk('b2', 'ก', { signed: true, price: 300 })]).id).toBe('b2')
   })
 }

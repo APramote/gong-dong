@@ -24,9 +24,13 @@ export function SyncBanner() {
   const [busy, setBusy] = useState(false)
   const show = state.needsTap && !hidden
   // ซ่อนไว้แล้วแต่มีของค้างรอบใหม่ (ซิงก์สำเร็จไปแล้วครั้งหนึ่ง) ให้แถบกลับมาได้
+  // เหตุผลของแถบ: รับข้อมูลจากเครื่องอื่น หรือมีการแก้ไขค้างส่ง — กด "ภายหลัง" กับเหตุผลหนึ่ง ไม่ซ่อนอีกเหตุผลหนึ่ง
+  const reason = !state.needsTap ? '' : state.pending ? 'pending' : 'pull'
   useEffect(() => {
-    if (!state.needsTap) setHidden(false)
-  }, [state.needsTap])
+    setHidden(false)
+    // ข้อผิดพลาดของรอบก่อนไม่ค้างมาแสดงกับแถบรอบใหม่
+    if (!reason) setError('')
+  }, [reason])
   // เตรียมหน้าต่างเข้าสู่ระบบไว้ก่อน กดปุ่มแล้วเปิดได้ทันที
   useEffect(() => {
     if (show) void import('../lib/drive').then((m) => m.preload())

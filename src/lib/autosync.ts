@@ -72,7 +72,7 @@ export function getState(): AutoState {
     const s = loadSettings()
     const pending = Boolean(s.googleAccount && read(DIRTY))
     // ปิดซิงก์อัตโนมัติ: ไม่ขึ้นแถบเตือนให้กดซิงก์ (ผู้ใช้เลือกซิงก์เอง)
-    const pull = Boolean(s.googleAccount) && needsPull && s.autoSync
+    const pull = Boolean(s.googleAccount) && needsPull && s.autoSync && Date.now() - s.lastSyncAt >= STALE
     snapshot = { phase, pending, pull, needsTap: (pending && needsTap && s.autoSync) || pull, error, lastSyncAt: s.lastSyncAt, account: s.googleAccount, auto: s.autoSync }
   }
   return snapshot
@@ -136,9 +136,11 @@ async function catchUp(): Promise<void> {
       emit()
     }
   } catch (e) {
-    if ((e as Error)?.message === 'cancelled') return
-    // เน็ตหลุดหรือสิทธิ์ใช้ไม่ได้: ให้ผู้ใช้กดเองเมื่อพร้อม
-    needsPull = true
+    const msg = (e as Error)?.message
+    if (msg === 'cancelled') return
+    // เน็ตหลุดหรือสิทธิ์ใช้ไม่ได้: ให้ผู้ใช้กดเองเมื่อพร้อม (ไฟล์อ่านไม่ได้หรือมาจากแอปรุ่นใหม่กว่า กดซ้ำก็ไม่หาย แสดงเป็นข้อผิดพลาดแทน)
+    if (msg === 'bad-file' || msg === 'newer-file') error = e
+    else needsPull = true
     emit()
   }
 }
@@ -280,6 +282,7 @@ export function start(): void {
   // เน็ตกลับมา ลองซิงก์ของที่ค้าง
   window.addEventListener('online', () => {
     if (read(DIRTY) && loadSettings().autoSync) schedule(2000)
+    else void catchUp()
   })
   // อีกแท็บหนึ่งแก้ไขหรือซิงก์ไป สถานะในแท็บนี้ต้องตามทัน
   window.addEventListener('storage', emit)

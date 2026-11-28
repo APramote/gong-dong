@@ -95,9 +95,11 @@ const under = (path: string, base: string) => path === base || path.startsWith(`
 
 function Layout() {
   const sync = useAutoSync()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
+  // จัดหมวดโดย AI เปิดมาจากหน้าหมวดหมู่ ทางกลับจึงเป็นหน้าหมวดหมู่ (แท็บคลัง) ไม่ใช่ที่เก็บ
+  const fromCategories = pathname === '/organize' && new URLSearchParams(search).get('do') === 'categories'
   const navigate = useNavigate()
-  const group = pathname === '/' ? GROUPS[3] : GROUPS.find((g) => g.paths.some((p) => under(pathname, p)))
+  const group = pathname === '/' || fromCategories ? GROUPS[3] : GROUPS.find((g) => g.paths.some((p) => under(pathname, p)))
   const isRoot = pathname === '/' || GROUPS.some((g) => g.root === pathname)
   const tab = (to: string, label: string, icon: string) => (
     <Link to={to} className={group?.root === to ? 'active' : undefined} aria-current={pathname === to ? 'page' : undefined}>
@@ -129,7 +131,7 @@ function Layout() {
         {!isRoot && !OWN_BACK.some((p) => under(pathname, p)) && (
           <p className="muted back-line">
             {group ? (
-              <Link to={group.root}>‹ {group.label}</Link>
+              <Link to={fromCategories ? '/categories' : group.root}>‹ {fromCategories ? t.categories.title : group.label}</Link>
             ) : (
               <button className="link-btn" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/'))}>
                 ‹ {t.common.back}

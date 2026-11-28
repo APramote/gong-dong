@@ -2912,7 +2912,10 @@ body.no-scroll {
 }
 .dup-keep {
   flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: 0 16px;
   color: var(--muted);
   font-size: 0.9rem;
 }

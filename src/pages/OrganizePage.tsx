@@ -249,6 +249,8 @@ export function OrganizePage() {
       let attempted = 0
       const groups = batches(todo)
       const steps = groups.length + (withLayout ? 1 : 0)
+      // ไม่มีอะไรให้ AI ทำ (ทุกเล่มมีหมวดแล้ว หรือยังไม่มีที่เก็บ): บอกเลย ไม่สร้างแผนเปล่าที่ทำให้ถูกถามตอนออกจากหน้า
+      if (steps === 0) return setDone(scope === 'places' || (scope === 'all' && todo.length === 0) ? t.organize.nothingPlaces : t.organize.nothingCats)
       const titleOf = new Map(all.map((b) => [b.id, b.title]))
       let step = 0
       let failures = 0
@@ -375,7 +377,7 @@ export function OrganizePage() {
   return (
     <>
       <div className="page-head">
-        <h1>{t.organize.scopeTitle[scope]}</h1>
+        <h1>{aiOn() ? t.organize.scopeTitle[scope] : t.organize.title}</h1>
       </div>
       {!plan && aiOn() && (
         <div className="chips" role="group" aria-label={t.organize.scopeLabel}>
@@ -394,7 +396,7 @@ export function OrganizePage() {
       )}
 
       {/* แผนของ AI ครอบคลุมคำแนะนำเบื้องต้นแล้ว ระหว่างดูแผนซ่อนส่วนนี้ไว้ ไม่ให้เล่มเดียวกันถูกเสนอสองที่ */}
-      {!plan && scope !== 'categories' && (
+      {!plan && (scope !== 'categories' || !aiOn()) && (
       <section>
         <h2>{t.organize.rules}</h2>
         <p className="muted">{t.organize.rulesHint}</p>

@@ -192,11 +192,12 @@ export function LibraryPage() {
   // เปลี่ยนเงื่อนไขค้นหาแล้วเริ่มแสดงหน้าแรกใหม่
   useEffect(() => setLimit(PAGE), [deferredQuery, status, placeId, categoryId, rating])
 
+  // จำนวนกลุ่มเล่มซ้ำ: คิดใหม่เมื่อรายการหนังสือเปลี่ยนเท่านั้น (ไม่คิดทุกครั้งที่พิมพ์ค้นหา)
+  const dupCount = useMemo(() => (books ? duplicateGroups(books, loadIgnored()).length : 0), [books])
   if (!books) return <p className="empty">{t.common.loading}</p>
   // มีหนังสือแล้วแต่ยังไม่ได้เชื่อม Google: ข้อมูลอยู่ในเครื่องนี้ที่เดียว ชวนให้เข้าสู่ระบบ
   const showBackupHint = !hintHidden && books.length > 0 && !loadSettings().googleAccount
   const dong = books.filter((b) => b.status === 'dong').length
-  const dupCount = duplicateGroups(books, loadIgnored()).length
   // นับเฉพาะเล่มที่เลือกไว้และยังอยู่ในรายการที่กรองอยู่ (เปลี่ยนตัวกรองแล้วเล่มที่มองไม่เห็นจะไม่ถูกย้าย)
   const pickedShown = selecting ? shown.filter((b) => picked.has(b.id)) : []
   const closeSelect = () => {

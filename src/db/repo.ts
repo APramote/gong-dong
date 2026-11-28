@@ -774,36 +774,69 @@ export function createRepo(db: GongDongDB = defaultDb) {
         const keep = await db.books.get(keepId)
         if (!keep || keep.deletedAt !== null) return 0
         const now = Date.now()
-        const patch: Partial<Book> = {}
         const cur = { ...keep }
+        const ai = new Set(cur.aiFields ?? [])
+        const hasCover = async (id: string) => {
+          const c = await db.covers.get(id)
+          return c && c.deletedAt === null && c.blob ? c.blob : null
+        }
         let removed = 0
         for (const id of otherIds) {
           const o = id === keepId ? undefined : await db.books.get(id)
           if (!o || o.deletedAt !== null) continue
-          for (const k of ['authors', 'publisher', 'year', 'isbn', 'synopsis', 'blurb', 'reviewSummary', 'note', 'spineColor'] as const)
-            if (!cur[k] && o[k]) cur[k] = patch[k] = o[k]
-          for (const k of ['pages', 'categoryId', 'seriesId', 'seriesNo', 'rating'] as const)
-            if (!cur[k] && o[k]) (cur[k] as unknown) = (patch[k] as unknown) = o[k]
-          if (!cur.tags.length && o.tags.length) cur.tags = patch.tags = o.tags
-          if (!cur.links.length && o.links.length) cur.links = patch.links = o.links
-          // เล่มที่เก็บยังไม่มีที่เก็บและไม่ได้อยู่ในมือ: ใช้ที่เก็บของเล่มที่ลบ
-          if (!cur.placeId && !cur.takenAt && o.placeId && !o.takenAt) {
-            cur.placeId = patch.placeId = o.placeId
-            cur.position = patch.position = o.position
-            if (o.row !== undefined) cur.row = patch.row = o.row
+          // ช่องที่เล่มที่เก็บยังว่าง เติมจากเล่มที่ลบ (ป้าย AI ของคำโปรย แท็ก และปก ตามเนื้อหามาด้วย)
+          for (const k of ['authors', 'publisher', 'year', 'isbn', 'synopsis', 'reviewSummary', 'note', 'spineColor', 'edition', 'condition', 'boughtAt', 'boughtFrom'] as const)
+            if (!cur[k] && o[k]) cur[k] = o[k]
+          for (const k of ['pages', 'categoryId', 'rating', 'price'] as const) if (!cur[k] && o[k]) (cur[k] as unknown) = o[k]
+          if (!cur.signed && o.signed) cur.signed = true
+          if (!cur.blurb && o.blurb) {
+            cur.blurb = o.blurb
+            if (o.aiFields?.includes('blurb')) ai.add('blurb')
           }
-          // ประวัติการอ่านที่จบแล้วและโควตย้ายมาอยู่กับเล่มที่เก็บ (การหยิบที่ค้างอยู่ของเล่มที่ลบถูกปิดตอนลบ)
-          await db.sessions.where('bookId').equals(id).filter((x) => x.deletedAt === null && x.endedAt !== null).modify({ bookId: keepId, updatedAt: now })
+          if (!cur.tags.length && o.tags.length) {
+            cur.tags = o.tags
+            if (o.aiFields?.includes('tags')) ai.add('tags')
+          }
+          if (!cur.links.length && o.links.length) cur.links = o.links
+          // ชุดและเลขเล่มไปด้วยกัน: เลขเล่มของอีกชุดหนึ่งไม่นำมาใช้
+          if (!cur.seriesId && o.seriesId) {
+            cur.seriesId = o.seriesId
+            cur.seriesNo = o.seriesNo
+          } else if (cur.seriesId && cur.seriesId === o.seriesId && !cur.seriesNo && o.seriesNo) cur.seriesNo = o.seriesNo
+          // ความคืบหน้าการอ่าน: เล่มที่เก็บยังดองอยู่ ใช้สถานะของเล่มที่อ่านไปแล้ว
+          if (cur.status === 'dong' && o.status !== 'dong') cur.status = o.status
+          if (o.currentPage && o.currentPage > (cur.currentPage ?? 0)) cur.currentPage = o.currentPage
+          if (!cur.finishedAt && o.finishedAt) cur.finishedAt = o.finishedAt
+          // เล่มที่ลบอยู่ในมือ แต่เล่มที่เก็บไม่ได้อยู่ในมือ: เล่มที่เก็บรับช่วง "อยู่ในมือ" พร้อมการหยิบที่ค้างอยู่
+          const handOver = Boolean(o.takenAt) && !cur.takenAt
+          if (handOver) {
+            cur.takenAt = o.takenAt
+            cur.takenFrom = cur.placeId ?? o.takenFrom
+            cur.placeId = null
+          } else if (!cur.placeId && !cur.takenAt && o.placeId) {
+            // เล่มที่เก็บยังไม่มีที่เก็บ: ใช้ที่เก็บของเล่มที่ลบ
+            cur.placeId = o.placeId
+            cur.position = o.position
+            if (o.row !== undefined) cur.row = o.row
+          }
+          // ประวัติการอ่านและประโยคที่ชอบย้ายมาอยู่กับเล่มที่เก็บ (การหยิบที่ค้างอยู่ย้ายมาเฉพาะเมื่อรับช่วงอยู่ในมือ ไม่อย่างนั้นปิดทิ้ง)
+          await db.sessions
+            .where('bookId')
+            .equals(id)
+            .filter((x) => x.deletedAt === null && (x.endedAt !== null || handOver))
+            .modify({ bookId: keepId, updatedAt: now })
           await db.quotes.where('bookId').equals(id).filter((x) => x.deletedAt === null).modify({ bookId: keepId, updatedAt: now })
-          const mine = await db.covers.get(keepId)
-          const theirs = await db.covers.get(id)
-          if (!(mine && mine.deletedAt === null && mine.blob) && theirs && theirs.deletedAt === null && theirs.blob) await putCover(db, keepId, theirs.blob)
+          const theirs = await hasCover(id)
+          if (theirs && !(await hasCover(keepId))) {
+            await putCover(db, keepId, theirs)
+            if (o.aiFields?.includes('cover')) ai.add('cover')
+          }
           await db.books.update(id, { deletedAt: now, updatedAt: now })
           for (const open of await openSessions(id)) await db.sessions.update(open.id, { deletedAt: now, updatedAt: now })
           await putCover(db, id, null)
           removed++
         }
-        if (removed) await db.books.update(keepId, { ...patch, updatedAt: now })
+        if (removed) await db.books.put({ ...cur, ...(ai.size ? { aiFields: [...ai] } : {}), updatedAt: now })
         return removed
       })
     },

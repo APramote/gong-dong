@@ -1,12 +1,12 @@
 import type { Book } from '../db/types'
-import { isbnKey, sameKey, titleKey } from './picks'
+import { isbnKey } from './picks'
 
 const KEY = 'gong-dong.notDup'
 
-/** ลายเซ็นของกลุ่ม: id เรียงแล้วต่อกัน (ใช้จำว่ากลุ่มนี้ผู้ใช้บอกว่าไม่ซ้ำ) */
-export const groupKey = (group: Pick<Book, 'id'>[]) => group.map((b) => b.id).sort().join('|')
+/** คู่เล่มที่ผู้ใช้บอกว่าไม่ซ้ำ: id สองเล่มเรียงแล้วต่อกัน */
+export const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`)
 
-/** กลุ่มที่ผู้ใช้บอกว่ามีหลายเล่มจริง (จำในเครื่องนี้) */
+/** คู่ที่ผู้ใช้บอกว่ามีหลายเล่มจริง (จำในเครื่องนี้) */
 export function loadIgnored(): Set<string> {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? '[]')
@@ -16,27 +16,22 @@ export function loadIgnored(): Set<string> {
   }
 }
 
+/** จำว่าทุกคู่ในกลุ่มนี้ไม่ซ้ำกัน (จำเป็นคู่ กลุ่มที่มีเล่มใหม่เข้ามาทีหลังจึงไม่ทำให้คำตอบเดิมหาย) */
 export function ignoreGroup(group: Pick<Book, 'id'>[]): void {
   const next = loadIgnored()
-  next.add(groupKey(group))
+  for (let x = 0; x < group.length; x++) for (let y = x + 1; y < group.length; y++) next.add(pairKey(group[x].id, group[y].id))
   try {
-    localStorage.setItem(KEY, JSON.stringify([...next].slice(-500)))
+    localStorage.setItem(KEY, JSON.stringify([...next].slice(-5000)))
   } catch {
     // เก็บไม่ได้ (พื้นที่เต็ม) กลุ่มนี้จะกลับมาแสดงอีก ไม่เสียข้อมูล
   }
 }
 
-const authorKey = (s: string) => titleKey(s)
-
-/** สองเล่มนี้น่าจะเป็นเล่มเดียวกัน: ISBN ตรงกัน หรือชื่อเรื่องเดียวกันและผู้แต่งไม่ขัดกัน (เลขเล่มในชุดต้องไม่ต่างกัน) */
-function same(a: Keyed, b: Keyed): boolean {
-  if (a.book.seriesNo && b.book.seriesNo && a.book.seriesNo !== b.book.seriesNo) return false
-  if (a.isbn && a.isbn === b.isbn) return true
-  // ISBN ต่างกันชัดเจน = คนละฉบับพิมพ์ ไม่นับว่าซ้ำจากชื่ออย่างเดียว
-  if (a.isbn && b.isbn) return false
-  if (!sameKey(a.title, b.title)) return false
-  return !a.author || !b.author || a.author === b.author
-}
+/**
+ * กุญแจชื่อสำหรับหาเล่มซ้ำ: ไม่สนตัวพิมพ์ ช่องว่าง และเครื่องหมายวรรคตอนทั่วไป
+ * เข้มกว่าการค้นหา: ต้องตรงกันทั้งชื่อ (ภาคต่อหรือ "ฉบับ..." ไม่นับ) และสัญลักษณ์อย่าง + # ยังอยู่ ("C" กับ "C++" เป็นคนละเล่ม)
+ */
+export const dupTitleKey = (s: string) => s.toLowerCase().replace(/[\s.,:;!?'"“”‘’()[\]{}\-–—_/\\]+/g, '')
 
 interface Keyed {
   book: Book
@@ -45,9 +40,24 @@ interface Keyed {
   author: string
 }
 
+/**
+ * สองเล่มนี้น่าจะเป็นเล่มเดียวกัน: ISBN ตรงกัน หรือชื่อเรื่องตรงกันทั้งชื่อและผู้แต่งไม่ขัดกัน
+ * ไม่นับเมื่อ ISBN ต่างกัน (คนละฉบับพิมพ์) อยู่คนละชุด หรือเลขเล่มในชุดต่างกัน
+ */
+function same(a: Keyed, b: Keyed): boolean {
+  if (a.book.seriesNo && b.book.seriesNo && a.book.seriesNo !== b.book.seriesNo) return false
+  if (a.book.seriesId && b.book.seriesId && a.book.seriesId !== b.book.seriesId) return false
+  if (a.isbn && b.isbn) return a.isbn === b.isbn
+  if (!a.title || a.title !== b.title) return false
+  return !a.author || !b.author || a.author === b.author
+}
+
 /** จำนวนข้อมูลที่เล่มนี้มี ใช้เลือกเล่มที่ควรเก็บไว้ */
 export function richness(b: Book): number {
-  const filled = [b.authors, b.publisher, b.year, b.pages, b.isbn, b.categoryId, b.synopsis, b.blurb, b.reviewSummary, b.placeId, b.seriesId, b.note, b.rating]
+  const filled = [
+    b.authors, b.publisher, b.year, b.pages, b.isbn, b.categoryId, b.synopsis, b.blurb, b.reviewSummary, b.placeId, b.seriesId, b.note, b.rating,
+    b.edition, b.condition, b.price, b.boughtAt, b.boughtFrom, b.signed, b.currentPage, b.finishedAt,
+  ]
   return (
     filled.filter(Boolean).length +
     (b.tags.length ? 1 : 0) +
@@ -60,33 +70,34 @@ export function richness(b: Book): number {
 /** เล่มที่ควรเก็บของกลุ่ม: ข้อมูลมากที่สุด เท่ากันเลือกเล่มที่เพิ่มก่อน */
 export const bestOf = (group: Book[]): Book => [...group].sort((a, b) => richness(b) - richness(a) || a.createdAt - b.createdAt)[0]
 
-/** กลุ่มหนังสือที่น่าจะซ้ำกัน (กลุ่มละ 2 เล่มขึ้นไป) ไม่รวมกลุ่มที่ผู้ใช้บอกว่าไม่ซ้ำ */
+/**
+ * กลุ่มหนังสือที่น่าจะซ้ำกัน (กลุ่มละ 2 เล่มขึ้นไป)
+ * ทุกเล่มในกลุ่มต้องเข้าเกณฑ์ซ้ำกับ "ทุกเล่ม" ในกลุ่ม (ไม่ต่อกันเป็นลูกโซ่: ก ซ้ำ ข และ ข ซ้ำ ค ไม่ได้แปลว่า ก ซ้ำ ค)
+ * คู่ที่ผู้ใช้บอกว่าไม่ซ้ำจะไม่อยู่กลุ่มเดียวกัน
+ */
 export function duplicateGroups(books: Book[], ignored: Set<string> = new Set()): Book[][] {
-  const rows: Keyed[] = books.map((book) => ({ book, isbn: isbnKey(book.isbn), title: titleKey(book.title), author: authorKey(book.authors) }))
-  const parent = rows.map((_, i) => i)
-  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])))
-  // จับคู่เฉพาะเล่มที่มีโอกาสซ้ำ: ISBN เดียวกัน หรือชื่อขึ้นต้นเหมือนกัน (ไม่ต้องเทียบทุกคู่ของทั้งคลัง)
-  const buckets = new Map<string, number[]>()
-  rows.forEach((r, i) => {
-    for (const k of [r.isbn && `i:${r.isbn}`, r.title && `t:${r.title.slice(0, 4)}`]) {
-      if (!k) continue
-      const list = buckets.get(k)
-      if (list) list.push(i)
-      else buckets.set(k, [i])
+  const rows: Keyed[] = [...books]
+    .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
+    .map((book) => ({ book, isbn: isbnKey(book.isbn), title: dupTitleKey(book.title), author: dupTitleKey(book.authors) }))
+  const ok = (a: Keyed, b: Keyed) => same(a, b) && !ignored.has(pairKey(a.book.id, b.book.id))
+  // กลุ่มที่มีโอกาสรับเล่มนี้: ค้นจาก ISBN หรือชื่อเรื่องเดียวกัน (ไม่ต้องเทียบกับทั้งคลัง)
+  const groups: Keyed[][] = []
+  const byKey = new Map<string, Keyed[][]>()
+  for (const r of rows) {
+    const keys = [r.isbn && `i:${r.isbn}`, r.title && `t:${r.title}`].filter((k): k is string => Boolean(k))
+    if (!keys.length) continue
+    const candidates = new Set(keys.flatMap((k) => byKey.get(k) ?? []))
+    let home = [...candidates].find((g) => g.every((m) => ok(m, r)))
+    if (home) home.push(r)
+    else groups.push((home = [r]))
+    for (const k of keys) {
+      const list = byKey.get(k)
+      if (!list) byKey.set(k, [home])
+      else if (!list.includes(home)) list.push(home)
     }
-  })
-  for (const list of buckets.values())
-    for (let x = 0; x < list.length; x++)
-      for (let y = x + 1; y < list.length; y++) if (same(rows[list[x]], rows[list[y]])) parent[find(list[x])] = find(list[y])
-  const groups = new Map<number, Book[]>()
-  rows.forEach((r, i) => {
-    const root = find(i)
-    const list = groups.get(root)
-    if (list) list.push(r.book)
-    else groups.set(root, [r.book])
-  })
-  return [...groups.values()]
-    .filter((g) => g.length > 1 && !ignored.has(groupKey(g)))
-    .map((g) => g.sort((a, b) => a.createdAt - b.createdAt))
+  }
+  return groups
+    .filter((g) => g.length > 1)
+    .map((g) => g.map((k) => k.book))
     .sort((a, b) => a[0].title.localeCompare(b[0].title, 'th'))
 }
