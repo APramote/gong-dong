@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { getSharedAt, getState, subscribe, syncNow } from '../lib/autosync'
 import { syncErrorText } from '../lib/syncError'
 import { t } from '../th'
+import { Ring } from './Ring'
 
 /**
  * เลขรุ่นของการตั้งค่าที่ใช้ร่วมกัน: เปลี่ยนเมื่อซิงก์แล้วได้ค่าใหม่ หรือแท็บอื่นแก้/ซิงก์ไป
@@ -33,7 +34,7 @@ export function SyncBanner() {
   if (!show) return null
   return (
     <div className="update-banner" role="status">
-      <span>{error || t.sync.pendingBanner}</span>
+      <span>{error || (state.pull && !state.pending ? t.sync.pullBanner : t.sync.pendingBanner)}</span>
       <button
         className="btn small primary"
         disabled={busy}
@@ -48,6 +49,7 @@ export function SyncBanner() {
           setBusy(false)
         }}
       >
+        {busy && <Ring size={18} />}
         {busy ? t.sync.syncing : t.sync.syncNow}
       </button>
       <button className="btn small" onClick={() => setHidden(true)}>

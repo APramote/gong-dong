@@ -6,6 +6,7 @@ import { dayKey, timeAgo } from '../lib/stats'
 import { markPending, refresh, reset, syncNow, setAutoSync } from '../lib/autosync'
 import { syncErrorText } from '../lib/syncError'
 import { t } from '../th'
+import { Ring } from './Ring'
 import { useAutoSync, useSettingsVersion } from './SyncBanner'
 
 type Msg = { ok: boolean; text: string } | null
@@ -19,6 +20,8 @@ export function SyncCard() {
   // ซิงก์เสร็จหรือการตั้งค่าเปลี่ยนจากที่อื่น: อ่านค่าล่าสุดมาแสดง (สถานะซิงก์เปลี่ยนเมื่อซิงก์จบ)
   useEffect(() => setS(loadSettings()), [sharedAt, auto.lastSyncAt, auto.account])
   const [busy, setBusy] = useState('')
+  // สัดส่วนที่ทำไปแล้ว (รู้เมื่อเริ่มรับส่งรูปปก) — undefined = วงแหวนหมุนรอ
+  const [ratio, setRatio] = useState<number | undefined>(undefined)
   const [msg, setMsg] = useState<Msg>(null)
   /** งานที่กำลังทำเป็นของส่วนไหน ข้อความจะแสดงใต้ปุ่มของส่วนนั้น */
   const [area, setArea] = useState<'drive' | 'backup'>('drive')
@@ -44,8 +47,12 @@ export function SyncCard() {
     setArea('drive')
     setMsg(null)
     setBusy(auto.account ? t.sync.syncing : t.sync.signingIn)
+    setRatio(undefined)
     try {
-      const r = await syncNow(true, (done, total) => setBusy(t.sync.covers(done, total)))
+      const r = await syncNow(true, (done, total) => {
+        setBusy(t.sync.covers(done, total))
+        setRatio(total > 0 ? done / total : undefined)
+      })
       update({}) // อ่านบัญชีและเวลาซิงก์ล่าสุดที่เพิ่งบันทึก
       if (r) setMsg({ ok: true, text: [t.sync.done(r.pushed, r.pulled), r.shared ? t.sync.shared[r.shared](Boolean(r.hasKey)) : ''].filter(Boolean).join('\n') })
     } catch (e) {
@@ -95,7 +102,19 @@ export function SyncCard() {
   /** ผลและความคืบหน้าของแต่ละส่วน อยู่ใต้ปุ่มที่กด (กล่องสถานะอยู่ในหน้าเสมอ โปรแกรมอ่านหน้าจอจึงประกาศได้) */
   const status = (where: 'drive' | 'backup') => (
     <div role="status" aria-live="polite">
-      {area === where && busy && <p className="muted">{busy}</p>}
+      {area === where && busy && (
+        <p className="muted working">
+          <Ring value={where === 'drive' ? ratio : undefined} />
+          {busy}
+        </p>
+      )}
+      {/* ซิงก์อัตโนมัติกำลังทำงานอยู่เบื้องหลัง */}
+      {where === 'drive' && !busy && auto.phase === 'syncing' && (
+        <p className="muted working">
+          <Ring />
+          {t.sync.syncing}
+        </p>
+      )}
       {area === where && msg && <p className={msg.ok ? 'ok' : 'error'}>{msg.text}</p>}
     </div>
   )
@@ -113,7 +132,7 @@ export function SyncCard() {
             {t.sync.signedInAs(auto.account)}
           </p>
           <div className="actions">
-            <button type="button" className="btn primary" disabled={Boolean(busy)} onClick={sync}>
+            <button type="button" className="btn primary" disabled={Boolean(busy) || auto.phase === 'syncing'} onClick={sync}>
               {t.sync.syncNow}
             </button>
             <button type="button" className="btn" disabled={Boolean(busy)} onClick={logout}>

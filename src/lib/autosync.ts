@@ -25,6 +25,8 @@ export interface AutoState {
   account: string
   /** เปิดซิงก์อัตโนมัติอยู่ */
   auto: boolean
+  /** เปิดแอปมาแล้วยังไม่ได้รับข้อมูลจากเครื่องอื่น (ไม่มีสิทธิ์ซิงก์เอง ต้องให้ผู้ใช้กด) */
+  pull: boolean
 }
 
 const read = (key: string) => {
@@ -45,6 +47,9 @@ const write = (key: string, value: string | null) => {
 
 let phase: AutoState['phase'] = 'idle'
 let needsTap = false
+let needsPull = false
+/** ซิงก์ครั้งล่าสุดเก่ากว่านี้ ถือว่าควรรับข้อมูลจากเครื่องอื่นอีกรอบเมื่อเปิดแอป */
+const STALE = 10 * 60_000
 let error: unknown = null
 let snapshot: AutoState | null = null
 const listeners = new Set<() => void>()
@@ -67,7 +72,8 @@ export function getState(): AutoState {
     const s = loadSettings()
     const pending = Boolean(s.googleAccount && read(DIRTY))
     // ปิดซิงก์อัตโนมัติ: ไม่ขึ้นแถบเตือนให้กดซิงก์ (ผู้ใช้เลือกซิงก์เอง)
-    snapshot = { phase, pending, needsTap: pending && needsTap && s.autoSync, error, lastSyncAt: s.lastSyncAt, account: s.googleAccount, auto: s.autoSync }
+    const pull = Boolean(s.googleAccount) && needsPull && s.autoSync
+    snapshot = { phase, pending, pull, needsTap: (pending && needsTap && s.autoSync) || pull, error, lastSyncAt: s.lastSyncAt, account: s.googleAccount, auto: s.autoSync }
   }
   return snapshot
 }
@@ -113,6 +119,26 @@ async function auto(): Promise<void> {
     // ไฟล์ใน Drive อ่านไม่ได้หรือมาจากแอปรุ่นใหม่กว่า: ลองซ้ำก็ไม่หาย ไม่ลองเอง รอผู้ใช้อัปเดตหรือกดเอง
     else if (msg === 'bad-file' || msg === 'newer-file') needsTap = false
     else schedule(Math.min(DELAY * 2 ** retry++, 10 * DELAY))
+    emit()
+  }
+}
+
+/**
+ * เปิดแอปหรือกลับมาที่แอป: รับการแก้ไขจากเครื่องอื่น (เช่น เล่มที่ลบไปจากอีกเครื่อง)
+ * ยังมีสิทธิ์อยู่ก็ซิงก์เอง ไม่มีก็ขึ้นแถบให้กดครั้งเดียว
+ */
+async function catchUp(): Promise<void> {
+  const s = loadSettings()
+  if (!s.googleAccount || !s.autoSync || phase === 'syncing' || Date.now() - s.lastSyncAt < STALE) return
+  try {
+    if ((await syncNow(false)) === null) {
+      needsPull = true
+      emit()
+    }
+  } catch (e) {
+    if ((e as Error)?.message === 'cancelled') return
+    // เน็ตหลุดหรือสิทธิ์ใช้ไม่ได้: ให้ผู้ใช้กดเองเมื่อพร้อม
+    needsPull = true
     emit()
   }
 }
@@ -168,6 +194,7 @@ export async function syncNow(
     if (read(DIRTY) === dirtyBefore) write(DIRTY, null)
     saveSettings({ ...loadSettings(), googleAccount: email, lastSyncAt: Date.now() })
     needsTap = false
+    needsPull = false
     return result
   })()
   running = job
@@ -196,6 +223,7 @@ export async function reset(): Promise<void> {
   clearTimeout(timer)
   write(DIRTY, null)
   needsTap = false
+  needsPull = false
   error = null
   retry = 0
   emit()
@@ -205,7 +233,7 @@ export async function reset(): Promise<void> {
 export function setAutoSync(on: boolean): void {
   saveSettings({ ...loadSettings(), autoSync: on })
   clearTimeout(timer)
-  if (!on) needsTap = false
+  if (!on) needsTap = needsPull = false
   else if (read(DIRTY)) schedule(2000)
   emit()
 }
@@ -247,6 +275,7 @@ export function start(): void {
   // ปิดหรือสลับออกจากแอปก่อนครบ 1 นาที: ซิงก์ทันทีถ้ายังมีสิทธิ์
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') void auto()
+    else void catchUp()
   })
   // เน็ตกลับมา ลองซิงก์ของที่ค้าง
   window.addEventListener('online', () => {
@@ -256,4 +285,6 @@ export function start(): void {
   window.addEventListener('storage', emit)
   // มีของค้างจากครั้งก่อน: ลองหลังเปิดแอปสักครู่ (ไม่มีสิทธิ์ก็จะขึ้นแถบให้กด)
   if (read(DIRTY) && loadSettings().autoSync) schedule(4000)
+  // เปิดแอปมาใหม่: รับข้อมูลจากเครื่องอื่น
+  setTimeout(() => void catchUp(), 1500)
 }
