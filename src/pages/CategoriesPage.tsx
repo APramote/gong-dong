@@ -312,7 +312,7 @@ export function CategoriesPage() {
         </p>
         {aiOn() && (
           <p>
-            <Link className="btn" to="/organize">
+            <Link className="btn" to="/organize?do=categories">
               {t.categories.organize}
             </Link>
           </p>

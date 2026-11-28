@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { useSettingsVersion } from '../components/SyncBanner'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { repo } from '../db/repo'
 import type { Book } from '../db/types'
@@ -134,6 +134,8 @@ function RuleGroup({
   )
 }
 
+type Scope = 'all' | 'categories' | 'places'
+
 export function OrganizePage() {
   const books = useLiveQuery(() => repo.listBooks(), [])
   const places = useLiveQuery(() => repo.listPlaces(), []) ?? []
@@ -165,6 +167,9 @@ export function OrganizePage() {
   // แผนจาก AI ยังไม่ได้ใช้ ออกจากหน้าแล้วต้องเรียก AI (และเสียค่าใช้จ่าย) ใหม่
   useLeaveGuard(Boolean(plan), t.organize.unsavedLeave)
   const [pickedCats, setPickedCats] = useState<Set<string>>(new Set())
+  // ขอบเขตงานของ AI: ทั้งหมวดและที่เก็บ เฉพาะหมวด หรือเฉพาะที่เก็บ (เลือกจากลิงก์ที่เปิดมา เปลี่ยนในหน้าได้)
+  const [params, setParams] = useSearchParams()
+  const scope: Scope = params.get('do') === 'categories' ? 'categories' : params.get('do') === 'places' ? 'places' : 'all'
   const [pickedMoves, setPickedMoves] = useState<Set<string>>(new Set())
   // ปลายทางที่ผู้ใช้เปลี่ยนเอง: ปลายทางตามแผน → ที่เก็บที่เลือกแทน (แผนใหม่เริ่มจากว่าง)
   const [destTo, setDestTo] = useState<Map<string, string>>(new Map())
@@ -235,14 +240,15 @@ export function OrganizePage() {
     let firstError: unknown = null
     try {
       // ขั้นที่ 1: จัดหมวดเล่มที่ยังไม่มีหมวด ทีละชุด (หมวดจากชุดก่อนส่งต่อให้ชุดถัดไปใช้ชื่อเดียวกัน)
-      const todo = all.filter((b) => !b.categoryId)
+      const todo = scope === 'places' ? [] : all.filter((b) => !b.categoryId)
+      const withLayout = scope !== 'categories' && places.length > 0
       const known = categories.map((c) => c.name)
       let suggestions: OrganizePlan['categories'] = []
       const existing = categories.map((c) => c.name)
       const limit = Math.max(existing.length, loadSettings().maxCategories)
       let attempted = 0
       const groups = batches(todo)
-      const steps = groups.length + (places.length > 0 ? 1 : 0)
+      const steps = groups.length + (withLayout ? 1 : 0)
       const titleOf = new Map(all.map((b) => [b.id, b.title]))
       let step = 0
       let failures = 0
@@ -289,7 +295,7 @@ export function OrganizePage() {
 
       // ขั้นที่ 2: ให้ AI วางผังระดับหมวด แล้วแอปคิดการย้ายรายเล่มเอง
       let layout: Pick<OrganizePlan, 'summary' | 'tips' | 'moves'> = { summary: '', tips: [], moves: [] }
-      if (places.length > 0 && !(firstError && fatal(firstError))) {
+      if (withLayout && !(firstError && fatal(firstError))) {
         setProgress(t.organize.progressLayout)
         setRatio(Math.max(step, groups.length) / steps)
         const categoryOf = new Map<string, string>()
@@ -369,11 +375,26 @@ export function OrganizePage() {
   return (
     <>
       <div className="page-head">
-        <h1>{t.organize.title}</h1>
+        <h1>{t.organize.scopeTitle[scope]}</h1>
       </div>
+      {!plan && aiOn() && (
+        <div className="chips" role="group" aria-label={t.organize.scopeLabel}>
+          {(['all', 'categories', 'places'] as const).map((k) => (
+            <button
+              key={k}
+              className={scope === k ? 'on' : ''}
+              aria-pressed={scope === k}
+              disabled={busy}
+              onClick={() => setParams(k === 'all' ? {} : { do: k }, { replace: true })}
+            >
+              {t.organize.scope[k]}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* แผนของ AI ครอบคลุมคำแนะนำเบื้องต้นแล้ว ระหว่างดูแผนซ่อนส่วนนี้ไว้ ไม่ให้เล่มเดียวกันถูกเสนอสองที่ */}
-      {!plan && (
+      {!plan && scope !== 'categories' && (
       <section>
         <h2>{t.organize.rules}</h2>
         <p className="muted">{t.organize.rulesHint}</p>
@@ -416,8 +437,8 @@ export function OrganizePage() {
       {!aiOn() && <p className="muted">{t.ai.off}</p>}
       {aiOn() && (
       <section>
-        <h2>{t.organize.ai}</h2>
-        <p className="muted">{t.organize.aiHint(BATCH)}</p>
+        <h2>{t.organize.scopeAi[scope]}</h2>
+        <p className="muted">{scope === 'all' ? t.organize.aiHint(BATCH) : t.organize.scopeHint[scope]}</p>
         {error && (
           <p className="error" role="alert">
             {error}
@@ -434,7 +455,7 @@ export function OrganizePage() {
             {done}
           </p>
         )}
-        {!plan && (
+        {!plan && scope !== 'categories' && (
           <div className="mode-pick">
             <div className="chips" role="group" aria-label={t.organize.modeLabel}>
               {(['minimal', 'full'] as const).map((m) => (
@@ -467,7 +488,7 @@ export function OrganizePage() {
                 {partial}
               </p>
             )}
-            {places.length === 0 && (
+            {places.length === 0 && scope !== 'categories' && (
               <p className="muted">
                 {t.organize.noPlaces}{' '}
                 <Link className="link" to="/scan">
@@ -491,7 +512,7 @@ export function OrganizePage() {
                 </ul>
               </div>
             )}
-            {!plan.categories.length && !plan.moves.length && places.length > 0 && <p className="empty">{t.organize.nothing}</p>}
+            {!plan.categories.length && !plan.moves.length && (places.length > 0 || scope === 'categories') && <p className="empty">{t.organize.nothing}</p>}
 
             {plan.categories.length > 0 && (
               <div className="card">
