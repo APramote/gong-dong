@@ -65,7 +65,7 @@ export function WishlistPage() {
 
       {done && (
         <p className="notice" role="status">
-          {t.wish.boughtDone(done.title)} <Link to={`/book/${done.id}`} className="link">{t.common.edit}</Link>
+          {t.wish.boughtDone(done.title)} <Link to={`/book/${done.id}?edit=1`} className="link">{t.common.edit}</Link>
         </p>
       )}
 

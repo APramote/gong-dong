@@ -280,7 +280,7 @@ export function LibraryPage() {
           <p className="muted">{t.library.summary(books.length, dong)}</p>
         </div>
         <div className="actions">
-          <button className={`btn${toolsOpen ? ' on' : ''}`} aria-expanded={toolsOpen} aria-controls="library-tools" onClick={toggleTools}>
+          <button className={`btn${toolsOpen ? ' on' : ''}`} aria-expanded={toolsOpen} onClick={toggleTools}>
             {t.tools.open}
             {dupCount > 0 && !toolsOpen && <span className="count-dot" aria-label={t.tools.duplicates(dupCount)} />}
           </button>
@@ -314,8 +314,9 @@ export function LibraryPage() {
 
       {/* คลังว่าง: บอกทางเริ่มต้นสามขั้น (ขั้นที่ทำแล้วมีเครื่องหมาย) */}
       {books.length === 0 && (
+        <>
+        <p className="start-head">{t.tools.startTitle}</p>
         <ol className="start-steps" aria-label={t.tools.startTitle}>
-          <li className="start-head">{t.tools.startTitle}</li>
           {(
             [
               ['/settings', t.tools.start1, t.tools.start1Hint, Boolean(loadSettings().googleAccount)],
@@ -334,6 +335,7 @@ export function LibraryPage() {
             </li>
           ))}
         </ol>
+        </>
       )}
 
       {/* เครื่องมือ: พับไว้ รายการหนังสือจะได้อยู่ใกล้ด้านบน (จำว่าเปิดหรือปิดไว้) */}

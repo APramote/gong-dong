@@ -138,6 +138,9 @@ function RuleGroup({
 
 type Scope = 'all' | 'categories' | 'places'
 
+/** กุญแจเทียบชื่อหมวด: ไม่สนตัวพิมพ์ ช่องว่าง และรูปแบบ Unicode ("อื่นๆ" กับ "อื่น ๆ" คือหมวดเดียวกัน) */
+const catKey = (name: string) => name.normalize('NFC').toLowerCase().replace(/\s+/g, '')
+
 export function OrganizePage() {
   const books = useLiveQuery(() => repo.listBooks(), [])
   const places = useLiveQuery(() => repo.listPlaces(), []) ?? []
@@ -288,7 +291,7 @@ export function OrganizePage() {
       let attempted = 0
       const groups = batches(todo, web ? WEB_BATCH : BATCH)
       // ตัวอย่างการจัดหมวดของผู้ใช้เอง (ไม่รวมเล่มที่กำลังถูกตรวจทวน) ให้ AI จัดตามแนวเดียวกัน
-      const examples = categoryExamples(all, catName, new Set(recheck ? todo.map((b) => b.id) : []))
+      const examplesFor = (group: Book[]) => categoryExamples(all, catName, new Set(group.map((b) => b.id)))
       let useWeb = web
       let webFails = 0
       let webNote = ''
@@ -306,23 +309,38 @@ export function OrganizePage() {
           let raw: unknown
           if (useWeb) {
             try {
-              const input = buildCategoryPrompt(group, known, limit, { web: true, seriesName, examples })
-              raw = { input, data: await askJsonWeb(input.prompt, categorySchema) }
+              const input = buildCategoryPrompt(group, known, limit, { web: true, seriesName, examples: examplesFor(group) })
+              let data: unknown
+              try {
+                data = await askJsonWeb(input.prompt, categorySchema)
+              } catch (e) {
+                // ส่งถี่เกินโควตารายนาที (ไม่ใช่โควตาค้นเว็บหมด): รอให้ครบเวลาแล้วลองชุดเดิมอีกครั้ง
+                const q = e instanceof AiError && e.kind === 'quota' ? e.quota : undefined
+                if (!q || q.search || q.period === 'day') throw e
+                const wait = Math.min(75, Math.max(10, Math.ceil(q.retrySeconds ?? 30)))
+                for (let sec = wait; sec > 0; sec--) {
+                  setProgress(t.organize.waitQuota(sec))
+                  await new Promise((z) => setTimeout(z, 1000))
+                }
+                setProgress(t.organize.progressCats(attempted - group.length, todo.length))
+                data = await askJsonWeb(input.prompt, categorySchema)
+              }
+              raw = { input, data }
               webFails = 0
             } catch (e) {
-              // ค้นเว็บไม่ได้ (โควตาค้นเว็บหมด รุ่นไม่รองรับ คำตอบอ่านไม่ได้): จัดต่อโดยไม่ค้นเว็บ ข้อผิดพลาดร้ายแรง (key เครดิต) ไม่ลองซ้ำ
+              // ค้นเว็บไม่ได้: จัดชุดนี้โดยไม่ค้นเว็บ ข้อผิดพลาดร้ายแรง (key เครดิต) ไม่ลองซ้ำ
               const kind = (e as AiError)?.kind
               if (e instanceof AiError && ['off', 'no-key', 'bad-key', 'credit'].includes(kind)) throw e
-              // โควตาค้นเว็บหมด หรือค้นไม่ได้สองชุดติด: ชุดที่เหลือไม่ต้องลองค้นอีก (ขัดข้องชั่วคราวครั้งเดียว ชุดถัดไปยังลองค้น)
+              // โควตาหมด หรือค้นไม่ได้สองชุดติด: ชุดที่เหลือไม่ต้องลองค้นอีก (ขัดข้องชั่วคราวครั้งเดียว ชุดถัดไปยังลองค้น)
               if (kind === 'quota' || ++webFails >= 2) useWeb = false
               webNote = t.organize.webOff
             }
           }
-          const input = (raw as { input: ReturnType<typeof buildCategoryPrompt> } | undefined)?.input ?? buildCategoryPrompt(group, known, limit, { seriesName, examples })
+          const input = (raw as { input: ReturnType<typeof buildCategoryPrompt> } | undefined)?.input ?? buildCategoryPrompt(group, known, limit, { seriesName, examples: examplesFor(group) })
           const data = raw ? (raw as { data: unknown }).data : await askJson(input.prompt, categorySchema)
           for (const c of readCategories(data, input)) {
             // ใช้ตัวสะกดเดียวกับหมวดที่รู้จักแล้ว ("Manga" กับ "manga" คือหมวดเดียวกัน)
-            const same = known.find((k) => k.toLowerCase() === c.category.toLowerCase())
+            const same = known.find((k) => catKey(k) === catKey(c.category) || catKey(k.slice(0, 40)) === catKey(c.category))
             if (!same) known.push(c.category)
             suggestions.push({ ...c, category: same ?? c.category })
           }
@@ -355,9 +373,11 @@ export function OrganizePage() {
       suggestions = capCategories(suggestions, existing, limit)
       const dropped = before - suggestions.length
       // ตรวจทวน: เสนอเฉพาะเล่มที่ AI เห็นว่าควรเปลี่ยนหมวด
-      const sameAsNow = (c: { bookId: string; category: string }) => catName(byId.get(c.bookId)).toLowerCase() === c.category.toLowerCase()
+      const sameAsNow = (c: { bookId: string; category: string }) => catKey(catName(byId.get(c.bookId))) === catKey(c.category)
       const checked = suggestions.length
-      if (recheck) suggestions = suggestions.filter((c) => !sameAsNow(c))
+      // เล่มที่มีหมวดอยู่แล้ว: เสนอย้ายได้เฉพาะไปหมวดที่มีอยู่ (ไม่ดันเล่มที่จัดไว้ดีแล้วไปหมวดใหม่หรือ "อื่น ๆ" ที่เกิดจากการคุมจำนวนหมวด)
+      const existingKeys = new Set(existing.map(catKey))
+      if (recheck) suggestions = suggestions.filter((c) => !sameAsNow(c) && (!catName(byId.get(c.bookId)) || existingKeys.has(catKey(c.category))))
 
       // ขั้นที่ 2: ให้ AI วางผังระดับหมวด แล้วแอปคิดการย้ายรายเล่มเอง
       let layout: Pick<OrganizePlan, 'summary' | 'tips' | 'moves'> = { summary: '', tips: [], moves: [] }
@@ -380,7 +400,9 @@ export function OrganizePage() {
           }
           // จัดเฉพาะที่เก็บที่เลือก: ดูหนังสือที่ยังไม่มีที่เก็บกับหนังสือในที่เก็บที่เลือก และวางลงในที่เก็บที่เลือกเท่านั้น
           const usePlaces = places.filter((p) => !off.has(p.id))
-          const useBooks = off.size ? all.filter((b) => !b.placeId || !off.has(b.placeId)) : all
+          // ชุดที่มีเล่มอยู่ในที่เก็บที่ไม่ได้เลือก: ไม่แตะทั้งชุด (ไม่อย่างนั้นเล่มที่เห็นจะถูกย้ายแยกจากชุด)
+          const seriesOutside = new Set(all.filter((b) => b.seriesId && b.placeId && off.has(b.placeId)).map((b) => b.seriesId))
+          const useBooks = off.size ? all.filter((b) => (!b.placeId || !off.has(b.placeId)) && !(b.seriesId && seriesOutside.has(b.seriesId))) : all
           const input = buildLayoutPrompt(useBooks, usePlaces, bookcases, categoryOf, mode, fits)
           layout = planMoves(await askJson(input.prompt, layoutSchema), input, useBooks, usePlaces, sessions, categoryOf, { mode, seriesName, capacity })
           setPlannedCats(categoryOf)
@@ -392,11 +414,19 @@ export function OrganizePage() {
       const gotSomething = suggestions.length > 0 || layout.moves.length > 0 || Boolean(layout.summary)
       // ไม่ได้อะไรเลยและมีข้อผิดพลาด = ล้มเหลว ส่วนได้บางส่วนให้ใช้ได้ พร้อมบอกว่าไม่ครบเพราะอะไร
       if (firstError && !gotSomething) return setError(aiErrorText(firstError))
-      if (firstError) setPartial(t.organize.partial(suggestions.length, todo.length, aiErrorText(firstError)))
-      // หมวดเต็มเพดานแล้ว AI ยังเสนอหมวดใหม่: เล่มเหล่านั้นยังไม่ได้หมวด บอกให้รู้และบอกทางแก้
-      else if (dropped > 0) setPartial(t.organize.capDropped(dropped, limit))
-      else if (webNote) setPartial(webNote)
-      else if (recheck && scope !== 'places') setPartial(t.organize.rechecked(checked, suggestions.filter((c) => !catName(byId.get(c.bookId))).length, suggestions.filter((c) => catName(byId.get(c.bookId))).length))
+      const recheckNote =
+        recheck && scope !== 'places'
+          ? t.organize.rechecked(checked, suggestions.filter((c) => !catName(byId.get(c.bookId))).length, suggestions.filter((c) => catName(byId.get(c.bookId))).length)
+          : ''
+      const notes = [
+        firstError ? (recheck ? t.organize.partialRecheck(checked, todo.length, aiErrorText(firstError)) : t.organize.partial(suggestions.length, todo.length, aiErrorText(firstError))) : recheckNote,
+        // หมวดเต็มเพดานแล้ว AI ยังเสนอหมวดใหม่: เล่มเหล่านั้นยังไม่ได้หมวด บอกให้รู้และบอกทางแก้ (โหมดตรวจทวนไม่เกี่ยว เล่มยังอยู่หมวดเดิม)
+        !recheck && dropped > 0 ? t.organize.capDropped(dropped, limit) : '',
+        webNote,
+      ].filter(Boolean)
+      // ไม่มีอะไรให้รับเลย (เช่น ตรวจทวนแล้วหมวดเดิมเหมาะทุกเล่ม): บอกผล ไม่สร้างแผนเปล่าที่ทำให้ถูกถามตอนออกจากหน้า
+      if (!suggestions.length && !layout.moves.length && !layout.summary && !layout.tips.length) return setDone(notes.join(' ') || t.organize.nothing)
+      setPartial(notes.join(' '))
       setPlan({ ...layout, categories: suggestions })
       setPickedCats(new Set(suggestions.map((c) => c.bookId)))
       setPickedMoves(new Set(layout.moves.map((m) => m.bookId)))
@@ -420,7 +450,8 @@ export function OrganizePage() {
       // ตั้งหมวดทีละหมวด และย้ายทีละปลายทาง ในธุรกรรมเดียวต่อกลุ่ม (เร็วกว่าเขียนทีละเล่มมาก)
       const byCategory = new Map<string, string[]>()
       for (const c of cats) byCategory.set(c.category, [...(byCategory.get(c.category) ?? []), c.bookId])
-      for (const [name, ids] of byCategory) await repo.setCategoryMany(ids, await repo.ensureCategory(name))
+      let catSet = 0
+      for (const [name, ids] of byCategory) catSet += await repo.setCategoryMany(ids, await repo.ensureCategory(name))
       const byDest = new Map<string, string[]>()
       for (const m of moves) byDest.set(m.toPlaceId, [...(byDest.get(m.toPlaceId) ?? []), m.bookId])
       let moved = 0
@@ -433,7 +464,7 @@ export function OrganizePage() {
         const inPlace = await repo.booksIn(placeId)
         sorted += await repo.setOrder(placeId, arrange(inPlace, mode, cat, seriesName))
       }
-      setDone(t.organize.applied(cats.length, moved) + (sorted ? ` ${t.organize.sorted}` : ''))
+      setDone(t.organize.applied(catSet, moved) + (sorted ? ` ${t.organize.sorted}` : ''))
       setPlan(null)
     } catch {
       setError(t.organize.applyFailed)
@@ -456,7 +487,7 @@ export function OrganizePage() {
               className={scope === k ? 'on' : ''}
               aria-pressed={scope === k}
               disabled={busy}
-              onClick={() => setParams(k === 'all' ? {} : { do: k }, { replace: true })}
+              onClick={() => setParams({ ...(k === 'all' ? {} : { do: k }), ...(params.get('from') ? { from: params.get('from')! } : {}) }, { replace: true })}
             >
               {t.organize.scope[k]}
             </button>
@@ -538,7 +569,7 @@ export function OrganizePage() {
             <p className="muted">{t.organize.modeHint[mode]}</p>
           </div>
         )}
-        {!plan && scope !== 'categories' && pickable.length > 1 && (
+        {!plan && scope !== 'categories' && (pickable.length > 1 || offCount > 0) && (
           <details className="place-pick" open={pickable.length <= 8 || undefined}>
             <summary>{t.organize.placePick(pickable.length - offCount, pickable.length)}</summary>
             <p className="muted">{t.organize.placePickHint}</p>
@@ -550,8 +581,8 @@ export function OrganizePage() {
                 {t.organize.selectNone}
               </button>
             </p>
-            {pickGroups.map((g) => (
-              <fieldset key={g.title} className="place-pick-group">
+            {pickGroups.map((g, gi) => (
+              <fieldset key={`${gi}-${g.title}`} className="place-pick-group">
                 <legend>{g.title}</legend>
                 <div className="place-tiles">
                   {g.items.map((o) => (
@@ -756,7 +787,7 @@ export function OrganizePage() {
                       >
                         {destGroups.map((g) => (
                           <optgroup key={g.title} label={g.title}>
-                            {g.options.map((o) => (
+                            {g.options.filter((o) => !off.has(o.id) || o.id === target || o.id === dest).map((o) => (
                               <option key={o.id} value={o.id}>
                                 {o.label}
                               </option>

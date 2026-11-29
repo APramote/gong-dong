@@ -158,8 +158,10 @@ export function buildCategoryPrompt(books: Book[], known: string[], limit = DEFA
     // ชื่อหมวดมาจากผู้ใช้หรือจาก AI รอบก่อน ใส่เครื่องหมายคำพูดเหมือนข้อมูลอื่น
     `\n\nCategories already in use (quoted data): ${known.map((k) => JSON.stringify(k)).join(', ') || '(none yet)'}.\n` +
     (examples.length ? `How the reader files books now (category: example titles):\n${examples.join('\n')}\n` : '') +
-    'Give every book exactly one short Thai category name (for example นิยาย, ประวัติศาสตร์, จิตวิทยา, ธุรกิจ, ' +
-    'การ์ตูน, วิทยาศาสตร์, ธรรมะ). Reuse a category already in use whenever it fits. ' +
+    (room <= 0
+      ? 'Give every book exactly one category. '
+      : 'Give every book exactly one short Thai category name (for example นิยาย, ประวัติศาสตร์, จิตวิทยา, ธุรกิจ, ' +
+        'การ์ตูน, วิทยาศาสตร์, ธรรมะ). Reuse a category already in use whenever it fits. ') +
     // เพดานจำนวนหมวด: เต็มแล้วห้ามตั้งใหม่ ยังไม่เต็มบอกจำนวนที่ตั้งเพิ่มได้
     (room <= 0
       ? `The collection already has its maximum of ${limit} categories: choose ONLY from the categories already in ` +
@@ -175,7 +177,8 @@ export function buildCategoryPrompt(books: Book[], known: string[], limit = DEFA
         'Search by ISBN when there is one, otherwise by the exact title together with the author (Thai bookstores, ' +
         'publisher pages and library catalogues are good sources). Do not rely on memory or on the title alone, even ' +
         'for books you think you know. Classify each book by what the search shows it is about. Only when the web ' +
-        'shows nothing for a book, choose the closest broad category from the fields rather than leaving it out.\n'
+        'shows nothing for a book, choose the closest category from the fields rather than leaving it out' +
+        (room <= 0 ? ' (still ONLY from the categories already in use).\n' : '.\n')
       : 'Use what you know about the title, author and publisher; when a book is unfamiliar, choose the closest broad ' +
         'category from the fields rather than leaving it out.\n') +
     'Answer as "groups": one entry per category with the list of book codes in it. Every code appears exactly once.'

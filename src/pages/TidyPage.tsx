@@ -30,7 +30,7 @@ export function TidyPage() {
       <p className="muted">{t.tidy.lead}</p>
       <div className="tidy-cards">
         {card('/misplaced', t.misplaced.title, t.tidy.misplaced, misplaced ? t.tidy.found(misplaced) : t.tidy.clean, false)}
-        {ai && card('/organize?do=categories', t.organize.scopeTitle.categories, t.tidy.categories, noCategory ? t.organize.noCategory(noCategory) : '', true)}
+        {ai && card('/organize?do=categories&from=tidy', t.organize.scopeTitle.categories, t.tidy.categories, noCategory ? t.organize.noCategory(noCategory) : '', true)}
         {ai && card('/organize?do=places', t.organize.scopeTitle.places, t.tidy.places, noPlace ? t.organize.unplaced(noPlace) : '', true)}
         {card('/organize', ai ? t.tidy.allTitle : t.organize.rules, ai ? t.tidy.all : t.organize.rulesHint, '', ai)}
       </div>

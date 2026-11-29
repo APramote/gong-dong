@@ -175,7 +175,7 @@ export function CheckPage() {
                     setSaving(true)
                     const id = await repo.wishToBook(w.id)
                     setSaving(false)
-                    if (id) navigate(`/book/${id}`)
+                    if (id) navigate(`/book/${id}?edit=1`)
                   }}
                 >
                   {t.check.bought}

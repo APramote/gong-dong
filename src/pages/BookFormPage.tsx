@@ -92,6 +92,31 @@ export function BookFormPage() {
   const viewZoomRef = useRef<HTMLDialogElement>(null)
   // เล่มที่มีอยู่แล้วเปิดมาเป็นหน้าดูก่อน (กด "แก้ไข" หรือเปิดด้วย ?edit=1 จึงเป็นฟอร์ม) เล่มใหม่เป็นฟอร์มเลย
   const [editing, setEditing] = useState(!id || params.get('edit') === '1')
+  // เข้าโหมดแก้ไขจากหน้าดู: ยกเลิกหรือบันทึกแล้วกลับมาหน้าดูของเล่มเดิม (เปิดฟอร์มตรงจากลิงก์อื่น: กลับหน้าก่อนหน้าเหมือนเดิม)
+  const [fromView, setFromView] = useState(false)
+  // โหลดข้อมูลเล่มนี้เข้าฟอร์มใหม่ (ก่อนเริ่มแก้ไข หลังบันทึก หลังยกเลิก) ฟอร์มจะไม่ถือค่าเก่าที่ถูกเปลี่ยนเบื้องหลังไปแล้ว
+  const [reloadKey, setReloadKey] = useState(0)
+  const topRef = useRef<HTMLDivElement>(null)
+  const openEdit = () => {
+    setReloadKey((k) => k + 1)
+    setFromView(true)
+    setEditing(true)
+  }
+  const backToView = () => {
+    setNewCover(undefined)
+    setReloadKey((k) => k + 1)
+    setEditing(false)
+  }
+  // สลับระหว่างดูกับแก้ไข: เลื่อนกลับขึ้นบนและย้ายโฟกัสไปที่ต้นหน้า ผู้ใช้จะไม่หลงอยู่กลางฟอร์ม
+  const firstMode = useRef(true)
+  useEffect(() => {
+    if (firstMode.current) {
+      firstMode.current = false
+      return
+    }
+    topRef.current?.scrollIntoView({ block: 'start' })
+    topRef.current?.focus({ preventScroll: true })
+  }, [editing])
   const allCategories = useLiveQuery(() => repo.listCategories(), []) ?? []
   const allSeries = useLiveQuery(() => repo.listSeries(), []) ?? []
   const coverUrl = useBlobUrl(newCover === undefined ? savedCover : newCover)
@@ -159,10 +184,12 @@ export function BookFormPage() {
     return () => {
       stale = true
     }
-  }, [id])
+  }, [id, reloadKey])
 
   if (state === 'loading') return <p className="empty">{t.common.loading}</p>
   if (state === 'missing') return <p className="empty">{t.book.notFound}</p>
+  // ถูกลบระหว่างที่เปิดดูอยู่ (เช่น ซิงก์รับการลบจากเครื่องอื่น)
+  if (id && live === null) return <p className="empty">{t.book.notFound}</p>
 
   /**
    * รับค่าที่ระบบเพิ่งบันทึกเอง (คั่นหน้า วางคืน) เข้ามาในฟอร์ม
@@ -231,7 +258,8 @@ export function BookFormPage() {
     if (!bookId) return
     const placeId = form.placeId
     // เล่มใหม่ไปที่ที่เก็บของเล่มนั้น ไม่ย้อนกลับไปหน้าเมนูเพิ่มหนังสือ
-    if (id) goBack(placeId ? `/place/${placeId}` : '/')
+    if (id && fromView) backToView()
+    else if (id) goBack(placeId ? `/place/${placeId}` : '/')
     else {
       leaving.current = true
       navigate(placeId ? `/place/${placeId}` : '/', { replace: true })
@@ -376,6 +404,9 @@ export function BookFormPage() {
   const viewCategory = (live?.categoryId && allCategories.find((c) => c.id === live.categoryId)?.name) || ''
   const viewSeries = (live?.seriesId && allSeries.find((x) => x.id === live.seriesId)?.name) || ''
   const viewFacts = live ? [live.publisher, live.year, live.pages ? t.common.pages(live.pages) : '', live.isbn ? `ISBN ${live.isbn}` : ''].filter(Boolean).join(' · ') : ''
+  const viewCollector = live
+    ? [live.edition, live.condition, live.price !== null && live.price !== undefined ? t.dash.baht(live.price) : '', live.boughtAt, live.boughtFrom, live.signed ? t.book.signed : ''].filter(Boolean).join(' · ')
+    : ''
   const tipPlaceRow = tip?.placeId ? places.find((p) => p.id === tip.placeId) : undefined
   // เล่มในมือที่เก็บล็อกอยู่ ที่เก็บที่ถูกลบไปแล้วไม่เสนอ
   const tipPlace = tipPlaceRow && !live?.takenAt ? placeLabel(tipPlaceRow, bookcases) : ''
@@ -393,7 +424,7 @@ export function BookFormPage() {
   )
 
   return (
-    <div className="form">
+    <div className="form" ref={topRef} tabIndex={-1}>
       {editing && <h1>{id ? t.book.editTitle : t.book.newTitle}</h1>}
       {editing && id && placeField}
       {!editing && live && (
@@ -431,6 +462,8 @@ export function BookFormPage() {
                 )}
               </p>
               {viewFacts && <p className="muted book-view-facts">{viewFacts}</p>}
+              {live.currentPage ? <p className="muted book-view-facts">{t.library.page(live.currentPage, live.pages)}</p> : null}
+              {viewCollector && <p className="muted book-view-facts">{viewCollector}</p>}
             </div>
           </div>
           {coverUrl && (
@@ -552,7 +585,7 @@ export function BookFormPage() {
             </ul>
           )}
           <div className="actions">
-            <button type="button" className="btn to-edit" onClick={() => setEditing(true)}>
+            <button type="button" className="btn to-edit" onClick={openEdit}>
               {t.book.editOpen}
             </button>
           </div>
@@ -898,7 +931,7 @@ export function BookFormPage() {
         <button type="submit" className="btn primary">
           {t.common.save}
         </button>
-        <button type="button" className="btn" onClick={() => goBack(form.placeId ? `/place/${form.placeId}` : '/')}>
+        <button type="button" className="btn" onClick={() => (id && fromView ? backToView() : goBack(form.placeId ? `/place/${form.placeId}` : '/'))}>
           {t.common.cancel}
         </button>
         {id && (

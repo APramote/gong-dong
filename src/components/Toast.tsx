@@ -60,7 +60,11 @@ export function undoMoves(before: { id: string; placeId: string | null }[], move
     const byPlace = new Map<string | null, string[]>()
     for (const b of before) byPlace.set(b.placeId, [...(byPlace.get(b.placeId) ?? []), b.id])
     let n = 0
-    for (const [placeId, ids] of byPlace) n += await move(ids, placeId)
-    showToast(t.common.undone(n))
+    try {
+      for (const [placeId, ids] of byPlace) n += await move(ids, placeId)
+    } catch {
+      // ย้ายกลับไม่ครบ: บอกจำนวนที่ทำได้
+    }
+    showToast(n ? t.common.undone(n) : t.common.undoFailed)
   }
 }

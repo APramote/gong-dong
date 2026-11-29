@@ -151,7 +151,7 @@ export function PlacePage() {
             ` · ${place.kind === 'pile' ? t.place.orderPile : t.place.orderShelf}`}
         </p>
         <span className="actions">
-          {place && (place.kind === 'shelf' || place.kind === 'pile' || twoRows) && books.length > 1 && (
+          {place && (twoRows ? books.length > 0 : (place.kind === 'shelf' || place.kind === 'pile') && books.length > 1) && (
             <button className={`btn${sorting ? ' on' : ''}`} aria-pressed={sorting} onClick={() => setSorting((v) => !v)}>
               {sorting ? t.place.sortDone : t.place.sort}
             </button>

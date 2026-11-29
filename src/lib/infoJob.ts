@@ -126,18 +126,31 @@ async function run(ids: string[]) {
         set({ done: ++done })
         continue
       }
+      // ผู้ใช้กรอกข้อมูลครบเองไปแล้วระหว่างรอคิว: ไม่ต้องถาม AI
+      if (!needsInfo(b)) {
+        set({ done: ++done })
+        continue
+      }
       set({ current: b.title })
       try {
         const r = await ask(b)
         if (r === STOPPED) break
+        // อ่านเล่มอีกครั้งหลังรอ AI: ถูกลบไปแล้วข้าม ชื่อเรื่องหรือผู้แต่งถูกแก้ระหว่างรอ ผลที่ได้เป็นของชื่อเดิม ไม่นำมาใช้ (รอบหน้าหาใหม่)
+        const cur = await repo.getBook(id)
+        if (!cur || cur.title !== b.title || cur.authors !== b.authors) {
+          set({ done: ++done })
+          continue
+        }
         if (!r.found) missing++
         else {
           const { found: _f, isbn, ...rest } = r
-          // เล่มที่ยังไม่มีรูปปก: สร้างปกจำลอง (มีแถบกำกับ AI ในรูป) — เล่มที่ถูกลบระหว่างรอไม่ทำ
+          // เล่มที่ยังไม่มีรูปปก: สร้างปกจำลอง (มีแถบกำกับ AI ในรูป) วาดก่อนแล้วค่อยตรวจอีกครั้งว่ายังไม่มีปก จะได้ไม่ทับปกที่เพิ่งเข้ามา
           let coverAi = false
-          if ((await repo.getBook(id)) && !(await repo.getCover(id))) {
+          if (!(await repo.getCover(id))) {
             try {
-              await repo.setCover(id, await makeCover(b.title, b.authors || rest.authors, rest.coverColor))
+              const drawn = await makeCover(cur.title, cur.authors || rest.authors, rest.coverColor)
+              if ((await repo.getBook(id)) && !(await repo.getCover(id))) await repo.setCover(id, drawn)
+              else throw new Error('skip')
               coverAi = true
             } catch {
               // วาดปกไม่ได้ ข้ามไป ข้อมูลอื่นยังเติมได้

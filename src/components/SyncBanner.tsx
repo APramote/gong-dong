@@ -24,6 +24,8 @@ export function SyncBanner() {
   const [busy, setBusy] = useState(false)
   // แถบเต็มขึ้นเฉพาะเมื่อมีการแก้ไขค้างส่งและแอปซิงก์เองไม่ได้ ส่วน "รับข้อมูลจากเครื่องอื่น" อยู่ที่ปุ่มสถานะมุมบน (SyncChip)
   const show = ((state.needsTap && state.pending) || Boolean(error)) && !hidden
+  // ซิงก์สำเร็จแล้ว (จากปุ่มไหนก็ตาม): ข้อผิดพลาดเก่าไม่ต้องค้างอยู่
+  useEffect(() => setError(''), [state.lastSyncAt])
   // ปุ่มสถานะมุมบนซิงก์ไม่สำเร็จ: แสดงเหตุผลที่แถบนี้ พร้อมปุ่มลองใหม่
   useEffect(() => {
     const onError = (e: Event) => {

@@ -3487,3 +3487,53 @@ body.no-scroll {
   line-height: 1.5;
   white-space: nowrap;
 }
+
+/* ---------- แก้จากการตรวจรอบสุดท้าย ---------- */
+/* PC: แถบแจ้งเตือนด้านบนไม่ถูกแถบเมนูซ้ายบัง */
+@media (min-width: 900px) {
+  .update-banner {
+    padding-left: 112px;
+  }
+  .toast {
+    bottom: 72px;
+  }
+}
+/* ปุ่มบันทึกติดล่าง: อยู่เหนือแถบเมนูพอดี รวมขอบล่างของ iPhone */
+@media (max-width: 899px) {
+  .form .save-bar {
+    bottom: calc(57px + env(safe-area-inset-bottom));
+  }
+  /* ข้อความแจ้งผลอยู่เหนือแถบปุ่มที่ติดล่าง ไม่บังปุ่ม */
+  .toast {
+    bottom: calc(150px + env(safe-area-inset-bottom));
+  }
+}
+/* ตัวกรองคลังบนมือถือ: สองคอลัมน์ อ่านค่าที่เลือกได้ครบ (สี่ช่องในแถวเดียวแคบจนอ่านไม่ออก) */
+@media (max-width: 559px) {
+  .filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .filters input[type='search'] {
+    grid-column: 1 / -1;
+  }
+  .filters select {
+    padding: 8px 8px;
+    font-size: 0.9rem;
+  }
+}
+/* ป้ายหมวด: ตัวอักษรเข้มขึ้น อ่านได้ทั้งธีมสว่างและมืด */
+.cat-chip {
+  color: color-mix(in srgb, hsl(var(--hue) 60% 40%) 45%, var(--text));
+}
+/* เครื่องหมาย AI ไม่ถูกอ่านเป็นส่วนหนึ่งของชื่อปุ่ม */
+.ai-btn::before {
+  content: '✦' / '';
+}
+.start-steps + .tools,
+p.start-head {
+  margin: 8px 0;
+}
+.misplaced-full {
+  color: var(--danger);
+}

@@ -1,6 +1,6 @@
 import { lazy, StrictMode, Suspense, type ComponentType } from 'react'
 import { createRoot } from 'react-dom/client'
-import { createHashRouter, Link, NavLink, Outlet, RouterProvider, useLocation, useNavigate, useRouteError } from 'react-router-dom'
+import { createHashRouter, Link, NavLink, Outlet, RouterProvider, useLocation, useNavigate, useRouteError, useParams } from 'react-router-dom'
 import '@fontsource-variable/noto-serif-thai/wght.css'
 import './styles.css'
 import { t } from './th'
@@ -97,11 +97,18 @@ const GROUPS: { root: string; label: string; paths: string[] }[] = [
 const OWN_BACK = ['/categories', '/place', '/view']
 const under = (path: string, base: string) => path === base || path.startsWith(`${base}/`)
 
+/** หน้าหนังสือเริ่มสถานะใหม่ทุกครั้งที่เปลี่ยนเล่ม (ไม่ถือโหมดดู/แก้ไขหรือค่าในฟอร์มของเล่มก่อนหน้ามาด้วย) */
+function BookRoute() {
+  const { id } = useParams()
+  return <BookFormPage key={id ?? 'new'} />
+}
+
 function Layout() {
   const sync = useAutoSync()
   const { pathname, search } = useLocation()
   // จัดหมวดโดย AI เปิดมาจากหน้าหมวดหมู่ ทางกลับจึงเป็นหน้าหมวดหมู่ (แท็บคลัง) ไม่ใช่ที่เก็บ
-  const fromCategories = pathname === '/organize' && new URLSearchParams(search).get('do') === 'categories'
+  const query = new URLSearchParams(search)
+  const fromCategories = pathname === '/organize' && query.get('do') === 'categories' && query.get('from') !== 'tidy'
   const navigate = useNavigate()
   const tidyChild = !fromCategories && (pathname === '/organize' || pathname === '/misplaced')
   const group = pathname === '/' || fromCategories ? GROUPS[3] : GROUPS.find((g) => g.paths.some((p) => under(pathname, p)))
@@ -208,8 +215,8 @@ const router = createHashRouter([
       { path: 'labels', element: <LabelsPage /> },
       { path: 'year', element: <YearPage /> },
       { path: 'view/bookcase/:id', element: <BookcaseViewPage /> },
-      { path: 'book/new', element: <BookFormPage /> },
-      { path: 'book/:id', element: <BookFormPage /> },
+      { path: 'book/new', element: <BookRoute /> },
+      { path: 'book/:id', element: <BookRoute /> },
       { path: 'places', element: <PlacesPage /> },
       { path: 'place/:id', element: <PlacePage /> },
     ],

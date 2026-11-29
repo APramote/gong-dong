@@ -4,6 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { repo } from '../db/repo'
 import type { Book } from '../db/types'
 import { findMisplaced, type Misplaced } from '../lib/misplaced'
+import { footprint, usage } from '../lib/capacity'
 import { placeLabel } from '../placeLabel'
 import { t } from '../th'
 import { showToast, undoMoves } from '../components/Toast'
@@ -23,6 +24,8 @@ export function MisplacedPage() {
   const [placeId, setPlaceId] = useState('')
   // เล่มที่ผู้ใช้เอาติ๊กออก (ค่าเริ่มต้น = เลือกทุกเล่ม) และปลายทางที่ผู้ใช้เปลี่ยนเอง
   const [skip, setSkip] = useState<Set<string>>(new Set())
+  // เล่มที่ชั้นปลายทางน่าจะเต็ม: ไม่ติ๊กให้ก่อน ผู้ใช้ติ๊กเองได้
+  const [force, setForce] = useState<Set<string>>(new Set())
   const [dest, setDest] = useState<Map<string, string>>(new Map())
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState('')
@@ -50,7 +53,22 @@ export function MisplacedPage() {
     const to = dest.get(m.book.id)
     return to && label.has(to) ? to : m.to
   }
-  const picked = shown.filter((m) => !skip.has(m.book.id) && target(m) !== m.from)
+  // ที่ว่างของชั้นที่รู้ความกว้าง (ซม. ของแถวที่ว่างที่สุด) หักตามเล่มที่แนะนำให้ย้ายเข้าไปทีละเล่ม เล่มที่เกินถือว่าชั้นเต็ม
+  const room = new Map<string, number>()
+  for (const p of shelves) {
+    const u = usage(p, p.bookcaseId ? bookcases.find((c) => c.id === p.bookcaseId) : null, books.filter((b) => b.placeId === p.id && !b.takenAt))
+    if (u.width !== null) room.set(p.id, Math.max(0, u.width - Math.min(...u.used)))
+  }
+  const full = new Set<string>()
+  for (const m of found) {
+    const to = target(m)
+    const left = room.get(to)
+    if (left === undefined) continue
+    if (left < footprint(m.book)) full.add(m.book.id)
+    else room.set(to, left - footprint(m.book))
+  }
+  const ticked = (m: Misplaced) => (full.has(m.book.id) ? force.has(m.book.id) : !skip.has(m.book.id))
+  const picked = shown.filter((m) => ticked(m) && target(m) !== m.from)
   const name = (b: Book, why: Misplaced['why']) =>
     why === 'series' ? series.find((x) => x.id === b.seriesId)?.name ?? '' : categories.find((c) => c.id === b.categoryId)?.name ?? ''
 
@@ -67,6 +85,10 @@ export function MisplacedPage() {
       let moved = 0
       for (const [to, ids] of byDest) moved += await repo.moveBooks(ids, to)
       setDone(t.misplaced.moved(moved))
+      // ย้ายแล้ว: ล้างปลายทางที่เลือกเองและการติ๊กของเล่มที่ย้าย (ถ้าเล่มนั้นถูกจับอีกครั้งจะเริ่มจากคำแนะนำใหม่)
+      const gone = new Set(picked.map((m) => m.book.id))
+      setDest((cur) => new Map([...cur].filter(([k]) => !gone.has(k))))
+      setForce((cur) => new Set([...cur].filter((k) => !gone.has(k))))
       if (moved) showToast(t.misplaced.moved(moved), undoMoves(before, (x, to) => repo.moveBooks(x, to)))
     } catch {
       setError(t.misplaced.failed)
@@ -144,9 +166,9 @@ export function MisplacedPage() {
                       <input
                         type="checkbox"
                         className="pick"
-                        checked={!skip.has(m.book.id)}
+                        checked={ticked(m)}
                         onChange={() =>
-                          setSkip((cur) => {
+                          (full.has(m.book.id) ? setForce : setSkip)((cur) => {
                             const next = new Set(cur)
                             if (!next.delete(m.book.id)) next.add(m.book.id)
                             return next
@@ -156,6 +178,7 @@ export function MisplacedPage() {
                       <span className="row-main">
                         <span className="row-title">{m.book.title}</span>
                         <span className="row-sub">{t.misplaced.why[m.why](name(m.book, m.why), m.there, m.here)}</span>
+                        {full.has(m.book.id) && <span className="row-sub misplaced-full">{t.misplaced.full}</span>}
                       </span>
                     </label>
                     <label className="misplaced-to">
@@ -178,7 +201,17 @@ export function MisplacedPage() {
             <button className="btn primary" disabled={busy || picked.length === 0} onClick={move}>
               {t.misplaced.move(picked.length)}
             </button>
-            <button className="btn" disabled={busy} onClick={() => setSkip(new Set(shown.length && picked.length ? shown.map((m) => m.book.id) : []))}>
+            <button className="btn" disabled={busy} onClick={() => {
+              const ids = shown.map((m) => m.book.id)
+              const clear = picked.length > 0
+              setSkip((cur) => {
+                const next = new Set(cur)
+                for (const x of ids) clear ? next.add(x) : next.delete(x)
+                return next
+              })
+              // เลือกทั้งหมดไม่รวมเล่มที่ชั้นปลายทางเต็ม (ติ๊กเองทีละเล่ม) ส่วนล้างคือล้างทั้งหมดที่แสดง
+              if (clear) setForce((cur) => new Set([...cur].filter((x) => !ids.includes(x))))
+            }}>
               {picked.length ? t.organize.selectNone : t.organize.selectAll}
             </button>
           </div>

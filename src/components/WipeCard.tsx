@@ -5,6 +5,7 @@ import { DEFAULT_GOOGLE_CLIENT_ID, loadSettings, saveSettings } from '../lib/set
 import { reset } from '../lib/autosync'
 import { useAutoSync } from './SyncBanner'
 import { t } from '../th'
+import { stopInfo } from '../lib/infoJob'
 
 type Msg = { ok: boolean; text: string } | null
 
@@ -30,6 +31,8 @@ export function WipeCard() {
       const { wipeLocal, wipeRemote } = await import('../lib/sync')
       // หยุดการซิงก์ที่อาจกำลังทำอยู่ก่อน ไม่ให้เขียนทับสำเนากลางด้วยข้อมูลที่กำลังจะถูกล้าง
       await reset()
+      // งานหาข้อมูลเบื้องหลังต้องหยุดด้วย ไม่อย่างนั้นจะเขียนกลับเข้ามาหลังล้าง
+      stopInfo()
       let files = 0
       if (drive) {
         // ลบใน Drive ก่อน ถ้าไม่สำเร็จจะยังไม่แตะข้อมูลในเครื่อง

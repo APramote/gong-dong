@@ -60,7 +60,10 @@ export function syncRatio(p: AutoState['progress']): number {
   return p.stage === 'covers' && p.total ? 0.3 + 0.55 * (p.done / p.total) : base
 }
 /** ซิงก์ครั้งล่าสุดเก่ากว่านี้ ถือว่าควรรับข้อมูลจากเครื่องอื่นอีกรอบเมื่อเปิดแอป */
-const STALE = 10 * 60_000
+const STALE = 9 * 60_000
+/** ไฟล์ใน Drive อ่านไม่ได้หรือมาจากแอปรุ่นใหม่กว่า: ลองเองซ้ำก็ไม่หาย หยุดลองเองจนกว่าผู้ใช้จะกดซิงก์สำเร็จหรือเปิดแอปใหม่ */
+let blocked = false
+const offline = () => typeof navigator !== 'undefined' && navigator.onLine === false
 let error: unknown = null
 let snapshot: AutoState | null = null
 const listeners = new Set<() => void>()
@@ -123,7 +126,9 @@ function markDirty() {
 /** ซิงก์เองถ้ามีของค้างและยังมีสิทธิ์อยู่ ไม่เปิดหน้าต่างใด ๆ */
 let retry = 0
 async function auto(): Promise<void> {
-  if (!getState().pending || !getState().auto || phase === 'syncing') return
+  if (!getState().pending || !getState().auto || blocked) return
+  // มีซิงก์รอบอื่นกำลังทำอยู่: รอบนี้ไม่ทำซ้อน แต่ตั้งรอบถัดไปไว้ การแก้ไขที่เข้ามาระหว่างนั้นจะไม่ค้างโดยไม่มีใครส่ง
+  if (phase === 'syncing') return schedule()
   try {
     const r = await syncNow(false)
     retry = 0
@@ -138,7 +143,10 @@ async function auto(): Promise<void> {
     const msg = (e as Error)?.message
     if ((e as { kind?: string })?.kind === 'auth') needsTap = true
     // ไฟล์ใน Drive อ่านไม่ได้หรือมาจากแอปรุ่นใหม่กว่า: ลองซ้ำก็ไม่หาย ไม่ลองเอง รอผู้ใช้อัปเดตหรือกดเอง
-    else if (msg === 'bad-file' || msg === 'newer-file') needsTap = false
+    else if (msg === 'bad-file' || msg === 'newer-file') {
+      needsTap = false
+      blocked = true
+    }
     else schedule(Math.min(DELAY * 2 ** retry++, 10 * DELAY))
     emit()
   }
@@ -150,7 +158,7 @@ async function auto(): Promise<void> {
  */
 async function catchUp(): Promise<void> {
   const s = loadSettings()
-  if (!s.googleAccount || !s.autoSync || phase === 'syncing' || Date.now() - s.lastSyncAt < STALE) return
+  if (!s.googleAccount || !s.autoSync || blocked || offline() || phase === 'syncing' || Date.now() - s.lastSyncAt < STALE) return
   try {
     if ((await syncNow(false)) === null) {
       needsPull = true
@@ -160,7 +168,10 @@ async function catchUp(): Promise<void> {
     const msg = (e as Error)?.message
     if (msg === 'cancelled') return
     // เน็ตหลุดหรือสิทธิ์ใช้ไม่ได้: ให้ผู้ใช้กดเองเมื่อพร้อม (ไฟล์อ่านไม่ได้หรือมาจากแอปรุ่นใหม่กว่า กดซ้ำก็ไม่หาย แสดงเป็นข้อผิดพลาดแทน)
-    if (msg === 'bad-file' || msg === 'newer-file') error = e
+    if (msg === 'bad-file' || msg === 'newer-file') {
+      error = e
+      blocked = true
+    }
     else needsPull = true
     emit()
   }
@@ -233,6 +244,7 @@ export async function syncNow(
     saveSettings({ ...loadSettings(), googleAccount: email, lastSyncAt: Date.now() })
     needsTap = false
     needsPull = false
+    blocked = false
     return result
   })()
   running = job
@@ -242,6 +254,8 @@ export async function syncNow(
     if (running === job) running = null
     phase = 'idle'
     progress = null
+    // จบรอบแล้วยังมีการแก้ไขค้าง (แก้ระหว่างซิงก์) และไม่มีรอบถัดไปตั้งไว้: ตั้งให้ ไม่ต้องรอการแก้ไขครั้งหน้า
+    if (read(DIRTY) && loadSettings().autoSync && !waiting && !blocked) schedule()
     emit()
   }
 }
