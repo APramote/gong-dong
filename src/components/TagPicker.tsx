@@ -1,0 +1,92 @@
+import { useId, useMemo, useRef, useState } from 'react'
+import { t } from '../th'
+
+/**
+ * ช่องเลือกแท็ก: พิมพ์เพื่อค้นหาแท็ก แล้วแตะหรือกด Enter เพื่อเพิ่มเป็นตัวกรอง
+ * ไม่พิมพ์อะไร: แสดงแท็กที่ใช้มากที่สุดก่อน ลูกศรขึ้นลงเลื่อนตัวเลือก Esc ปิด
+ */
+export function TagPicker({ tags, chosen, onPick }: { tags: { name: string; n: number }[]; chosen: string[]; onPick: (tag: string) => void }) {
+  const [text, setText] = useState('')
+  const [open, setOpen] = useState(false)
+  const [active, setActive] = useState(0)
+  const listId = useId()
+  const input = useRef<HTMLInputElement>(null)
+  const matches = useMemo(() => {
+    const q = text.trim().replace(/^#/, '').toLowerCase()
+    const taken = new Set(chosen.map((x) => x.toLowerCase()))
+    const pool = tags.filter((x) => !taken.has(x.name.toLowerCase()))
+    if (!q) return pool.slice(0, 30)
+    // ขึ้นต้นด้วยคำที่พิมพ์มาก่อน แล้วตามด้วยแท็กที่มีคำนั้นอยู่ตรงไหนก็ได้
+    const starts = pool.filter((x) => x.name.toLowerCase().startsWith(q))
+    const inside = pool.filter((x) => !x.name.toLowerCase().startsWith(q) && x.name.toLowerCase().includes(q))
+    return [...starts, ...inside].slice(0, 30)
+  }, [tags, chosen, text])
+  const pick = (name: string) => {
+    onPick(name)
+    setText('')
+    setActive(0)
+    input.current?.focus()
+  }
+  const show = open && matches.length > 0
+  return (
+    <div className="tag-picker">
+      <input
+        ref={input}
+        type="search"
+        role="combobox"
+        aria-label={t.library.tagFilter}
+        aria-expanded={show}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-activedescendant={show ? `${listId}-${active}` : undefined}
+        placeholder={chosen.length ? t.library.tagAddMore : t.library.tagAdd}
+        value={text}
+        onFocus={() => setOpen(true)}
+        // ปิดหลังแตะตัวเลือกเสร็จ (ตัวเลือกใช้ onMouseDown จึงทำงานก่อน blur)
+        onBlur={() => setOpen(false)}
+        onChange={(e) => {
+          setText(e.target.value)
+          setActive(0)
+          setOpen(true)
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown') {
+            e.preventDefault()
+            setOpen(true)
+            setActive((i) => Math.min(i + 1, matches.length - 1))
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault()
+            setActive((i) => Math.max(i - 1, 0))
+          } else if (e.key === 'Enter') {
+            e.preventDefault()
+            if (show && matches[active]) pick(matches[active].name)
+          } else if (e.key === 'Escape') {
+            setOpen(false)
+          }
+        }}
+      />
+      {show && (
+        <ul className="tag-options" id={listId} role="listbox" aria-label={t.library.tagFilter}>
+          {matches.map((x, i) => (
+            <li
+              key={x.name}
+              id={`${listId}-${i}`}
+              role="option"
+              aria-selected={i === active}
+              className={i === active ? 'active' : undefined}
+              onMouseDown={(e) => {
+                e.preventDefault()
+                pick(x.name)
+              }}
+              onMouseEnter={() => setActive(i)}
+            >
+              <span>#{x.name}</span>
+              <span className="muted">{x.n}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {open && text.trim() && matches.length === 0 && <p className="tag-options-empty muted">{t.library.tagNone}</p>}
+    </div>
+  )
+}

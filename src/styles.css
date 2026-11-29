@@ -3750,3 +3750,56 @@ p.start-head {
 .tag-filters .muted {
   font-size: 0.82rem;
 }
+
+/* ---------- ช่องพิมพ์หาแท็ก ---------- */
+.tag-picker {
+  position: relative;
+  min-width: 0;
+}
+.tag-picker input {
+  width: 100%;
+}
+.tag-options {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  max-height: 280px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);
+}
+.tag-options li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.tag-options li.active {
+  background: var(--bg);
+  color: var(--accent);
+  font-weight: 600;
+}
+.tag-options-empty {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: 0.85rem;
+}

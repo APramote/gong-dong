@@ -12,6 +12,7 @@ import { guessVolumes } from '../lib/series'
 import { BulkInfo } from '../components/BulkInfo'
 import { t } from '../th'
 import { LANGUAGES, languageOf } from '../lib/language'
+import { TagPicker } from '../components/TagPicker'
 import { showToast, undoMoves } from '../components/Toast'
 import { duplicateGroups, loadIgnored } from '../lib/duplicates'
 
@@ -472,24 +473,12 @@ export function LibraryPage() {
           {(langCounts.get('none') || lang === 'none') && <option value="none">{t.library.noLanguage} ({langCounts.get('none') ?? 0})</option>}
         </select>
         {tagCounts.length > 0 && (
-          // เลือกแท็กจากรายการเพื่อเพิ่มเป็นเงื่อนไข (เลือกแล้วกลับเป็นช่องว่าง เลือกแท็กถัดไปได้ทันที)
-          <select
-            aria-label={t.library.tagFilter}
-            value=""
-            onChange={(e) => {
-              const v = e.target.value
-              if (v && !tags.some((x) => x.toLowerCase() === v.toLowerCase())) setTags((cur) => [...cur, v])
-            }}
-          >
-            <option value="">{tags.length ? t.library.tagAddMore : t.library.tagAdd}</option>
-            {tagCounts
-              .filter((x) => !tags.some((y) => y.toLowerCase() === x.name.toLowerCase()))
-              .map((x) => (
-                <option key={x.name} value={x.name}>
-                  #{x.name} ({x.n})
-                </option>
-              ))}
-          </select>
+          // พิมพ์เพื่อค้นหาแท็ก แล้วเลือกเพิ่มเป็นตัวกรองได้ทีละแท็ก
+          <TagPicker
+            tags={tagCounts}
+            chosen={tags}
+            onPick={(v) => setTags((cur) => (cur.some((x) => x.toLowerCase() === v.toLowerCase()) ? cur : [...cur, v]))}
+          />
         )}
       </div>
       {tags.length > 0 && (

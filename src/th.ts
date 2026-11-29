@@ -44,8 +44,9 @@ export const t = {
   library: {
     allLanguages: 'ทุกภาษา',
     tagFilter: 'กรองด้วยแท็ก',
-    tagAdd: '# ทุกแท็ก',
+    tagAdd: '# พิมพ์หาแท็ก',
     tagAddMore: '# เพิ่มแท็ก',
+    tagNone: 'ไม่พบแท็กนี้',
     tagRemove: (tag: string) => `ลบแท็ก ${tag} ออกจากตัวกรอง`,
     tagAll: 'ต้องมีครบทุกแท็กที่เลือก',
     noLanguage: 'ไม่ระบุภาษา',
