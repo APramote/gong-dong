@@ -32,9 +32,11 @@ export function buildRecommendPrompt(
   categoryName: (b: Book) => string,
   now = Date.now(),
   rand: () => number = Math.random,
+  /** เล่มที่ไม่ต้องเสนอรอบนี้ (ขอชุดใหม่: ไม่ซ้ำกับชุดที่แสดงอยู่) */
+  exclude: Set<string> = new Set(),
 ): RecommendInput {
   const day = 86400000
-  const dong = books.filter((b) => b.status === 'dong' && !b.takenAt && (b.rating ?? 0) > -3)
+  const dong = books.filter((b) => b.status === 'dong' && !b.takenAt && (b.rating ?? 0) > -3 && !exclude.has(b.id))
   // เล่มที่มีข้อมูลให้ AI ตัดสินได้มาก่อน ที่เหลือสุ่ม (แต่ละครั้งได้ชุดต่างกันเมื่อคลังใหญ่)
   const info = (b: Book) => (b.synopsis || b.blurb ? 2 : 0) + (b.tags.length ? 1 : 0) + (categoryName(b) ? 1 : 0)
   const candidates = dong
@@ -53,14 +55,14 @@ export function buildRecommendPrompt(
       q(categoryName(b), 30),
       b.pages ? `${b.pages} pages` : 'pages unknown',
       `${Math.max(0, Math.round((now - b.createdAt) / day))} days on the pile`,
-      b.rating && b.rating > 0 ? `${b.rating} stars from the reader` : '-',
+      b.rating && b.rating > 0 ? `${b.rating} stars from the reader` : b.rating && b.rating < 0 ? `${-b.rating} eggplants (the reader is lukewarm about it)` : '-',
       q(b.tags.join(', '), 60),
       q(b.blurb || b.synopsis, 200),
     ].join(' | ')
   })
 
   // ประวัติ: เล่มที่อ่านจบล่าสุด เล่มที่ชอบ เล่มที่ไม่ชอบหรือเลิกอ่าน
-  const line = (b: Book) => `${q(b.title, 80)} (${categoryName(b) || 'no category'}${b.pages ? `, ${b.pages} pages` : ''}${b.rating ? `, rating ${b.rating}` : ''})`
+  const line = (b: Book) => `${q(b.title, 80)} (${categoryName(b) ? q(categoryName(b), 30) : 'no category'}${b.pages ? `, ${b.pages} pages` : ''}${b.rating ? `, rating ${b.rating}` : ''})`
   const done = books.filter((b) => b.status === 'done').sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0))
   const liked = books.filter((b) => (b.rating ?? 0) >= 4)
   const disliked = books.filter((b) => (b.rating ?? 0) <= -3 || b.status === 'dropped')
@@ -69,14 +71,15 @@ export function buildRecommendPrompt(
   const topCats = [...byCat].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, n]) => `${JSON.stringify(name)} ${n}`)
 
   // สถิติ 30 วันล่าสุด: หน้าต่อวันที่อ่าน นาทีต่อครั้ง
-  const recent = sessions.filter((x) => x.deletedAt === null && x.endedAt !== null && x.endedAt > now - 30 * day)
+  // นับเฉพาะการอ่านจริง: การหยิบแล้ววางคืนโดยไม่ได้คั่นหน้า (carry) ไม่ใช่วันที่อ่าน
+  const recent = sessions.filter((x) => x.deletedAt === null && x.kind !== 'carry' && x.endedAt !== null && x.endedAt > now - 30 * day)
   const pages = recent.reduce((n, x) => n + Math.max(0, (x.endPage ?? 0) - (x.startPage ?? 0)), 0)
-  const minutes = recent.reduce((n, x) => n + (x.minutes ?? 0), 0)
   const days = new Set(recent.map((x) => new Date(x.endedAt!).toDateString())).size
-  const timed = recent.filter((x) => x.minutes)
+  // เวลาต่อครั้ง: ใช้เฉพาะเวลาที่ผู้ใช้จับหรือกรอกเอง ไม่ใช้ค่าที่แอปประมาณจากจำนวนหน้า
+  const timed = recent.filter((x) => x.minutes && !x.estimated)
   const stats = recent.length
     ? `In the last 30 days the reader read on ${days} day(s): about ${Math.round(pages / Math.max(1, days))} pages per reading day` +
-      (timed.length ? `, about ${Math.round(minutes / timed.length)} minutes per sitting.` : '.')
+      (timed.length ? `, about ${Math.round(timed.reduce((n, x) => n + (x.minutes ?? 0), 0) / timed.length)} minutes per sitting.` : '.')
     : 'The reader has not read in the last 30 days: a short, easy, inviting book helps them start again.'
 
   const prompt =
@@ -137,6 +140,16 @@ export function loadAiPicks(): { at: number; picks: AiPick[] } | null {
     return o && Array.isArray(o.picks) && typeof o.at === 'number' ? o : null
   } catch {
     return null
+  }
+}
+/** คำแนะนำเก่ากว่านี้ไม่ใช้แล้ว (เหตุผลอ้างประวัติการอ่านที่เปลี่ยนไปแล้ว) */
+export const PICKS_DAYS = 14
+/** ล้างคำแนะนำที่จำไว้ (ผู้ใช้ขอกลับไปคำแนะนำปกติ หรือล้างข้อมูลทั้งหมด) */
+export function clearAiPicks(): void {
+  try {
+    localStorage.removeItem(KEY)
+  } catch {
+    // ลบไม่ได้ก็ไม่เป็นไร
   }
 }
 export function saveAiPicks(picks: AiPick[]): void {

@@ -9,7 +9,7 @@ import { Ring } from '../components/Ring'
 import { useCategoryNames } from '../lib/categoryNames'
 import { aiOn, aiReady, askJson } from '../lib/ai'
 import { aiErrorText } from '../lib/aiError'
-import { buildRecommendPrompt, loadAiPicks, readRecommend, recommendSchema, saveAiPicks } from '../lib/recommend'
+import { buildRecommendPrompt, clearAiPicks, loadAiPicks, PICKS_DAYS, readRecommend, recommendSchema, saveAiPicks } from '../lib/recommend'
 import { CheckInForm } from '../components/CheckInForm'
 import { ReturnForm } from '../components/ReturnForm'
 import { SessionList } from '../components/SessionList'
@@ -196,9 +196,12 @@ function Suggestions({ books, sessions }: { books: Book[]; sessions: ReadingSess
   const picks: { book: Book; note: string; reason?: string }[] = []
   const add = (b: Book | undefined, note: string, reason?: string) => b && !picks.some((p) => p.book.id === b.id) && picks.push({ book: b, note, reason })
   // คำแนะนำของ AI (จำไว้ในเครื่อง): แสดงเฉพาะเล่มที่ยังดองอยู่ เล่มที่หยิบหรืออ่านไปแล้วหลุดออกเอง
-  const aiPicks = (ai?.picks ?? []).map((p) => ({ ...p, book: dong.find((b) => b.id === p.bookId) })).filter((p) => p.book)
+  // ใช้เมื่อเปิด AI อยู่และคำแนะนำยังไม่เก่าเกินไป
+  const fresh = aiOn() && ai && Date.now() - ai.at < PICKS_DAYS * 86400000 ? ai.picks : []
+  const aiPicks = fresh.map((p) => ({ ...p, book: dong.find((b) => b.id === p.bookId) })).filter((p) => p.book)
   for (const p of aiPicks) add(p.book, t.reading.aiPick, p.reason)
-  if (!aiPicks.length) {
+  // AI เลือกมาไม่ครบ 3 หรือบางเล่มถูกหยิบไปแล้ว: เติมด้วยคำแนะนำปกติให้ครบ
+  if (picks.length < 3) {
     const shortest = dong.filter((b) => b.pages).sort((a, b) => a.pages! - b.pages!)[0]
     add(shortest, t.reading.suggestShort(shortest?.pages ?? 0))
     const oldest = [...dong].sort((a, b) => a.createdAt - b.createdAt)[0]
@@ -210,13 +213,16 @@ function Suggestions({ books, sessions }: { books: Book[]; sessions: ReadingSess
       if (picks.length >= 3) break
       add(b, t.reading.suggestMore)
     }
+    picks.splice(3)
   }
 
   async function askAi() {
     setBusy(true)
     setError('')
     try {
-      const input = buildRecommendPrompt(books, sessions, (b) => (b.categoryId && names.get(b.categoryId)) || '')
+      // ขอชุดใหม่: ไม่เสนอเล่มของชุดที่แสดงอยู่ซ้ำ (ถ้ากองดองมีพอให้เลือก)
+      const shown = new Set(aiPicks.map((p) => p.bookId))
+      const input = buildRecommendPrompt(books, sessions, (b) => (b.categoryId && names.get(b.categoryId)) || '', Date.now(), Math.random, dong.length - shown.size >= 3 ? shown : new Set())
       const got = readRecommend(await askJson(input.prompt, recommendSchema), input)
       if (!got.length) return setError(t.reading.aiNone)
       saveAiPicks(got)
@@ -296,7 +302,26 @@ function Suggestions({ books, sessions }: { books: Book[]; sessions: ReadingSess
             {t.reading.random}
           </Link>
         )}
+        {aiPicks.length > 0 && (
+          <button
+            className="link-btn"
+            onClick={() => {
+              clearAiPicks()
+              setAi(null)
+            }}
+          >
+            {t.reading.aiClear}
+          </button>
+        )}
       </div>
+      {aiOn() && dong.length > 3 && !aiReady() && (
+        <p className="muted rec-ai-hint">
+          {t.add.needKey}{' '}
+          <Link to="/settings" className="link">
+            {t.add.goSettings}
+          </Link>
+        </p>
+      )}
       {aiOn() && dong.length > 3 && !aiPicks.length && <p className="muted rec-ai-hint">{t.reading.aiHint}</p>}
     </div>
   )

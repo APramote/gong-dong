@@ -16,9 +16,13 @@ import { t } from '../th'
  */
 export function BoxingPage() {
   const books = useLiveQuery(() => repo.listBooks(), [])
-  const places = useLiveQuery(() => repo.listPlaces(), []) ?? []
+  const placesLive = useLiveQuery(() => repo.listPlaces(), [])
   const bookcases = useLiveQuery(() => repo.listBookcases(), []) ?? []
-  const sessions = useLiveQuery(() => repo.listSessions(), []) ?? []
+  const sessionsLive = useLiveQuery(() => repo.listSessions(), [])
+  const places = placesLive ?? []
+  const sessions = sessionsLive ?? []
+  // เล่มในชุดที่ยังมีเล่มอื่นไม่เข้าเกณฑ์: ไม่ติ๊กให้ก่อน ผู้ใช้ติ๊กเองได้ (ชุดจะได้ไม่ถูกแยกโดยไม่ตั้งใจ)
+  const [force, setForce] = useState<Set<string>>(new Set())
   const [caseId, setCaseId] = useState('')
   const [placeId, setPlaceId] = useState('')
   const [skip, setSkip] = useState<Set<string>>(new Set())
@@ -30,7 +34,8 @@ export function BoxingPage() {
   const advice = useMemo(() => ruleAdvice(books ?? [], places, sessions), [books, places, sessions])
   const label = useMemo(() => new Map(places.map((p) => [p.id, placeLabel(p, bookcases)])), [places, bookcases])
   const caseOf = useMemo(() => new Map(places.map((p) => [p.id, p.bookcaseId ?? ''])), [places])
-  if (!books) return <p className="empty">{t.common.loading}</p>
+  // รอข้อมูลครบก่อนตัดสิน (ที่เก็บและประวัติการอ่านยังไม่มา จะเสนอเล่มผิด)
+  if (!books || !placesLive || !sessionsLive) return <p className="empty">{t.common.loading}</p>
 
   const found = advice.toBox
   const boxes = places.filter((p) => p.kind === 'box')
@@ -42,10 +47,21 @@ export function BoxingPage() {
   }
   const perCase = count((b) => caseOf.get(b.placeId!) ?? '')
   const perPlace = count((b) => b.placeId!)
-  const shown = found.filter((b) => (!caseId || caseOf.get(b.placeId!) === caseId) && (!placeId || b.placeId === placeId))
+  // ตัวกรองที่ไม่มีเล่มเหลือแล้ว (เก็บลงกล่องไปหมด) กลับเป็น "ทั้งหมด" เอง
+  const caseSel = perCase.get(caseId) ? caseId : ''
+  const placeSel = perPlace.get(placeId) ? placeId : ''
+  const shown = found.filter((b) => (!caseSel || caseOf.get(b.placeId!) === caseSel) && (!placeSel || b.placeId === placeSel))
+  // ชุดที่ยังมีเล่มบนชั้นที่ไม่เข้าเกณฑ์เก็บลงกล่อง
+  const foundIds = new Set(found.map((b) => b.id))
+  const kindOf = new Map(places.map((p) => [p.id, p.kind]))
+  const split = new Set(
+    books.filter((b) => b.seriesId && !foundIds.has(b.id) && !(b.placeId && kindOf.get(b.placeId) === 'box')).map((b) => b.seriesId!),
+  )
+  const inSplit = (b: Book) => Boolean(b.seriesId && split.has(b.seriesId))
+  const ticked = (b: Book) => (inSplit(b) ? force.has(b.id) : !skip.has(b.id))
   const order = new Map(places.map((p, i) => [p.id, i]))
   const groups = [...new Set(shown.map((b) => b.placeId!))].sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0)).map((from) => ({ from, rows: shown.filter((b) => b.placeId === from) }))
-  const picked = shown.filter((b) => !skip.has(b.id))
+  const picked = shown.filter(ticked)
   const freed = Math.round(picked.reduce((n, b) => n + footprint(b), 0))
   const why = (b: Book) => (disliked(b) ? t.boxing.whyDisliked(ratingText(b)) : b.status === 'dropped' ? t.boxing.whyDropped : t.boxing.whyDone)
 
@@ -58,7 +74,8 @@ export function BoxingPage() {
     try {
       const before = picked.map((b) => ({ id: b.id, placeId: b.placeId }))
       const moved = await repo.moveBooks(picked.map((b) => b.id), target)
-      setDone(t.boxing.moved(moved, label.get(target) ?? ''))
+      if (!moved) setError(t.misplaced.failed)
+      else setDone(t.boxing.moved(moved, label.get(target) ?? ''))
       if (moved) showToast(t.boxing.moved(moved, label.get(target) ?? ''), undoMoves(before, (x, to) => repo.moveBooks(x, to)))
     } catch {
       setError(t.misplaced.failed)
@@ -89,7 +106,7 @@ export function BoxingPage() {
             <label>
               {t.misplaced.bookcase}
               <select
-                value={caseId}
+                value={caseSel}
                 onChange={(e) => {
                   setCaseId(e.target.value)
                   setPlaceId('')
@@ -107,13 +124,13 @@ export function BoxingPage() {
             </label>
             <label>
               {t.misplaced.shelf}
-              <select value={placeId} onChange={(e) => setPlaceId(e.target.value)}>
+              <select value={placeSel} onChange={(e) => setPlaceId(e.target.value)}>
                 <option value="">{t.misplaced.allShelves}</option>
                 {places
-                  .filter((p) => perPlace.get(p.id) && (!caseId || p.bookcaseId === caseId))
+                  .filter((p) => perPlace.get(p.id) && (!caseSel || p.bookcaseId === caseSel))
                   .map((p) => (
                     <option key={p.id} value={p.id}>
-                      {caseId ? p.name : label.get(p.id)} ({perPlace.get(p.id)})
+                      {caseSel ? p.name : label.get(p.id)} ({perPlace.get(p.id)})
                     </option>
                   ))}
               </select>
@@ -136,9 +153,9 @@ export function BoxingPage() {
                       <input
                         type="checkbox"
                         className="pick"
-                        checked={!skip.has(b.id)}
+                        checked={ticked(b)}
                         onChange={() =>
-                          setSkip((cur) => {
+                          (inSplit(b) ? setForce : setSkip)((cur) => {
                             const next = new Set(cur)
                             if (!next.delete(b.id)) next.add(b.id)
                             return next
@@ -148,6 +165,7 @@ export function BoxingPage() {
                       <span className="row-main">
                         <span className="row-title">{b.title}</span>
                         <span className="row-sub">{[b.authors, why(b)].filter(Boolean).join(' · ')}</span>
+                        {inSplit(b) && <span className="row-sub misplaced-full">{t.boxing.split}</span>}
                       </span>
                     </label>
                   </li>
@@ -162,7 +180,17 @@ export function BoxingPage() {
                 <button
                   className="btn primary"
                   disabled={busy}
-                  onClick={async () => setBox(await repo.addPlace('box', { name: t.boxing.newBox, location: '', label: '' }))}
+                  onClick={async () => {
+                    // กันแตะซ้ำ: สร้างกล่องเดียว
+                    setBusy(true)
+                    try {
+                      setBox(await repo.addPlace('box', { name: t.boxing.newBox, location: '', label: '' }))
+                    } catch {
+                      setError(t.misplaced.failed)
+                    } finally {
+                      setBusy(false)
+                    }
+                  }}
                 >
                   {t.organize.createBox}
                 </button>
@@ -193,6 +221,7 @@ export function BoxingPage() {
                       for (const x of ids) clear ? next.add(x) : next.delete(x)
                       return next
                     })
+                    if (clear) setForce((cur) => new Set([...cur].filter((x) => !ids.includes(x))))
                   }}
                 >
                   {picked.length ? t.organize.selectNone : t.organize.selectAll}

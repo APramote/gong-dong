@@ -45,7 +45,10 @@ export function MisplacedPage() {
   }
   const perCase = countBy((m) => caseOf.get(m.from) ?? '')
   const perPlace = countBy((m) => m.from)
-  const shown = found.filter((m) => (!caseId || caseOf.get(m.from) === caseId) && (!placeId || m.from === placeId))
+  // ตัวกรองที่ไม่มีเล่มเหลือแล้ว (ย้ายไปหมด) กลับเป็น "ทั้งหมด" เอง
+  const caseSel = perCase.get(caseId) ? caseId : ''
+  const placeSel = perPlace.get(placeId) ? placeId : ''
+  const shown = found.filter((m) => (!caseSel || caseOf.get(m.from) === caseSel) && (!placeSel || m.from === placeSel))
   // จัดกลุ่มตามชั้นที่อยู่ตอนนี้ เรียงตามลำดับตู้และชั้น
   const order = new Map(shelves.map((p, i) => [p.id, i]))
   const groups = [...new Set(shown.map((m) => m.from))].sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0)).map((from) => ({ from, rows: shown.filter((m) => m.from === from) }))
@@ -119,7 +122,7 @@ export function MisplacedPage() {
             <label>
               {t.misplaced.bookcase}
               <select
-                value={caseId}
+                value={caseSel}
                 onChange={(e) => {
                   setCaseId(e.target.value)
                   setPlaceId('')
@@ -137,13 +140,13 @@ export function MisplacedPage() {
             </label>
             <label>
               {t.misplaced.shelf}
-              <select value={placeId} onChange={(e) => setPlaceId(e.target.value)}>
+              <select value={placeSel} onChange={(e) => setPlaceId(e.target.value)}>
                 <option value="">{t.misplaced.allShelves}</option>
                 {shelves
-                  .filter((p) => perPlace.get(p.id) && (!caseId || p.bookcaseId === caseId))
+                  .filter((p) => perPlace.get(p.id) && (!caseSel || p.bookcaseId === caseSel))
                   .map((p) => (
                     <option key={p.id} value={p.id}>
-                      {caseId ? p.name : label.get(p.id)} ({perPlace.get(p.id)})
+                      {caseSel ? p.name : label.get(p.id)} ({perPlace.get(p.id)})
                     </option>
                   ))}
               </select>
