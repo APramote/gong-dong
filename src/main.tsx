@@ -6,6 +6,7 @@ import './styles.css'
 import { t } from './th'
 import { UpdateBanner } from './components/UpdateBanner'
 import { SyncBanner, useAutoSync } from './components/SyncBanner'
+import { InfoBanner } from './components/BulkInfo'
 import { start as startAutoSync } from './lib/autosync'
 import { LibraryPage } from './pages/LibraryPage'
 import { BookFormPage } from './pages/BookFormPage'
@@ -126,6 +127,7 @@ function Layout() {
       </header>
       <UpdateBanner />
       <SyncBanner />
+      <InfoBanner />
       <main>
         {/* หน้าย่อย: ทางกลับไปหน้าหลักของแท็บ (หน้าตั้งค่ากลับไปหน้าก่อนหน้า) */}
         {!isRoot && !OWN_BACK.some((p) => under(pathname, p)) && (

@@ -124,8 +124,8 @@ export function LibraryPage() {
     }
   }
   const [applying, setApplying] = useState(false)
-  /** กำลังหาข้อมูลหลายเล่มอยู่: ล็อกการเลือกและปุ่มอื่นจนกว่าจะเสร็จหรือกดหยุด */
-  const [infoRunning, setInfoRunning] = useState(false)
+  // งานหาข้อมูลทำเบื้องหลัง (แถบด้านบนแสดงความคืบหน้า) ไม่ต้องล็อกการเลือกในหน้านี้
+  const infoRunning = false
   const barRef = useRef<HTMLDivElement>(null)
   const selectBtn = useRef<HTMLButtonElement>(null)
   const msgRef = useRef<HTMLParagraphElement>(null)
@@ -492,14 +492,7 @@ export function LibraryPage() {
             ))}
           </div>
           {bulk === 'info' ? (
-            <BulkInfo
-              books={pickedShown}
-              onRunning={setInfoRunning}
-              onDone={(message) => {
-                setMoveMsg(message)
-                closeSelect()
-              }}
-            />
+            <BulkInfo books={pickedShown} onStarted={closeSelect} />
           ) : (
             <div className="select-apply">
               {/* ต้องเลือกปลายทางเองก่อนเสมอ (ไม่มีค่าเริ่มต้น) กันกดพลาดแล้วหนังสือทั้งกลุ่มหลุดจากที่เก็บหรือหมวด */}

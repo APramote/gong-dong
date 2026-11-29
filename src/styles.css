@@ -2958,3 +2958,16 @@ body.no-scroll {
   color: var(--muted);
   font-size: 0.85rem;
 }
+
+/* ---------- แถบงานหาข้อมูลเบื้องหลัง ---------- */
+.info-banner .ring {
+  flex: none;
+}
+.info-banner-sub {
+  display: block;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+.info-banner-result {
+  white-space: pre-line;
+}
