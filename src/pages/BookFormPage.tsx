@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { categoryHue } from '../components/BookRow'
 import { useBlocker, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { emptyBook, repo, type BookInput } from '../db/repo'
 import type { ReadingStatus } from '../db/types'
@@ -417,7 +418,11 @@ export function BookFormPage() {
               </p>
               <p className="book-view-chips">
                 <span className={`status status-${live.status}`}>{t.status[live.status]}</span>
-                {viewCategory && <span className="chip-tag">{viewCategory}</span>}
+                {viewCategory && (
+                  <span className="cat-chip" style={{ '--hue': categoryHue(viewCategory) } as CSSProperties}>
+                    {viewCategory}
+                  </span>
+                )}
                 {viewSeries && (
                   <span className="chip-tag">
                     {viewSeries}

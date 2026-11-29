@@ -3464,3 +3464,26 @@ body.no-scroll {
   white-space: normal;
   text-align: left;
 }
+
+/* ---------- ป้ายหมวดในแถวหนังสือ: สีประจำหมวด ใช้ได้ทั้งธีมสว่างและมืด ---------- */
+.row-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 3px;
+}
+.row-tags .row-place {
+  margin-top: 0;
+}
+.cat-chip {
+  padding: 1px 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, hsl(var(--hue) 55% 45%) 40%, var(--surface));
+  background: color-mix(in srgb, hsl(var(--hue) 60% 50%) 14%, var(--surface));
+  color: color-mix(in srgb, hsl(var(--hue) 60% 40%) 65%, var(--text));
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}

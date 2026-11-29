@@ -491,7 +491,7 @@ export function LibraryPage() {
               selected={selecting ? picked.has(b.id) : undefined}
               onSelect={selecting ? togglePick : undefined}
               place={b.takenAt ? t.library.inHand : b.placeId ? labels.get(b.placeId) : t.library.noPlace}
-              sub={(b.categoryId && catName.get(b.categoryId)) || undefined}
+              category={(b.categoryId && catName.get(b.categoryId)) || undefined}
             />
           ))}
         </ul>
