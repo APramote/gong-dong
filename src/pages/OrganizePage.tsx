@@ -156,6 +156,8 @@ export function OrganizePage() {
   /** สัดส่วนงานของ AI ที่เสร็จแล้ว 0–1 (นับตามจำนวนครั้งที่ต้องเรียก AI) */
   const [ratio, setRatio] = useState(0)
   const [mode, setModeState] = useState<OrganizeMode>(() => loadSettings().organizeMode)
+  // จัดเฉพาะเล่มที่ยังไม่มีที่เก็บ: หาที่ให้เล่มเหล่านั้นอย่างเดียว เล่มที่อยู่บนชั้นแล้วไม่ถูกย้ายหรือเรียงใหม่
+  const [unplacedOnly, setUnplacedOnly] = useState(false)
   // ซิงก์แล้วได้วิธีจัดระเบียบที่เลือกจากเครื่องอื่น: แสดงค่าใหม่ทันที
   const pulledSettings = useSettingsVersion()
   useEffect(() => setModeState(loadSettings().organizeMode), [pulledSettings])
@@ -283,7 +285,10 @@ export function OrganizePage() {
     try {
       // ขั้นที่ 1: จัดหมวดเล่มที่ยังไม่มีหมวด ทีละชุด (หมวดจากชุดก่อนส่งต่อให้ชุดถัดไปใช้ชื่อเดียวกัน)
       const todo = scope === 'places' ? [] : all.filter((b) => recheck || !b.categoryId)
-      const withLayout = scope !== 'categories' && places.length > 0
+      const unplacedCount = all.filter((b) => !b.placeId && !b.takenAt).length
+      const withLayout = scope !== 'categories' && places.length > 0 && (!unplacedOnly || unplacedCount > 0)
+      // จัดเฉพาะเล่มที่ยังไม่มีที่เก็บ ใช้วิธีย้ายน้อยที่สุดเสมอ (ไม่วางผังใหม่ทั้งตู้)
+      const planMode: OrganizeMode = unplacedOnly ? 'minimal' : mode
       const known = categories.map((c) => c.name)
       let suggestions: OrganizePlan['categories'] = []
       const existing = categories.map((c) => c.name)
@@ -297,6 +302,7 @@ export function OrganizePage() {
       let webNote = ''
       const steps = groups.length + (withLayout ? 1 : 0)
       // ไม่มีอะไรให้ AI ทำ (ทุกเล่มมีหมวดแล้ว หรือยังไม่มีที่เก็บ): บอกเลย ไม่สร้างแผนเปล่าที่ทำให้ถูกถามตอนออกจากหน้า
+      if (steps === 0 && unplacedOnly && scope !== 'categories' && unplacedCount === 0) return setDone(t.organize.nothingUnplaced)
       if (steps === 0) return setDone(scope === 'places' || (scope === 'all' && todo.length === 0) ? t.organize.nothingPlaces : t.organize.nothingCats)
       const titleOf = new Map(all.map((b) => [b.id, b.title]))
       let step = 0
@@ -403,8 +409,13 @@ export function OrganizePage() {
           // ชุดที่มีเล่มอยู่ในที่เก็บที่ไม่ได้เลือก: ไม่แตะทั้งชุด (ไม่อย่างนั้นเล่มที่เห็นจะถูกย้ายแยกจากชุด)
           const seriesOutside = new Set(all.filter((b) => b.seriesId && b.placeId && off.has(b.placeId)).map((b) => b.seriesId))
           const useBooks = off.size ? all.filter((b) => (!b.placeId || !off.has(b.placeId)) && !(b.seriesId && seriesOutside.has(b.seriesId))) : all
-          const input = buildLayoutPrompt(useBooks, usePlaces, bookcases, categoryOf, mode, fits)
-          layout = planMoves(await askJson(input.prompt, layoutSchema), input, useBooks, usePlaces, sessions, categoryOf, { mode, seriesName, capacity })
+          const input = buildLayoutPrompt(useBooks, usePlaces, bookcases, categoryOf, planMode, fits)
+          layout = planMoves(await askJson(input.prompt, layoutSchema), input, useBooks, usePlaces, sessions, categoryOf, { mode: planMode, seriesName, capacity })
+          // เฉพาะเล่มที่ยังไม่มีที่เก็บ: ทิ้งข้อเสนอย้ายเล่มที่อยู่บนชั้นหรือในกล่องแล้ว
+          if (unplacedOnly) {
+            const unplaced = new Set(useBooks.filter((b) => !b.placeId && !b.takenAt).map((b) => b.id))
+            layout = { ...layout, moves: layout.moves.filter((m) => unplaced.has(m.bookId)) }
+          }
           setPlannedCats(categoryOf)
         } catch (e) {
           firstError ??= e
@@ -460,7 +471,8 @@ export function OrganizePage() {
       const cat = new Map(plannedCats)
       for (const c of plan.categories) if (!pickedCats.has(c.bookId)) cat.delete(c.bookId)
       let sorted = 0
-      for (const placeId of byDest.keys()) {
+      // เฉพาะเล่มที่ยังไม่มีที่เก็บ: วางต่อท้ายในที่เก็บ ไม่เรียงเล่มที่อยู่เดิมใหม่
+      for (const placeId of unplacedOnly ? [] : byDest.keys()) {
         const inPlace = await repo.booksIn(placeId)
         sorted += await repo.setOrder(placeId, arrange(inPlace, mode, cat, seriesName))
       }
@@ -561,12 +573,24 @@ export function OrganizePage() {
           <div className="mode-pick">
             <div className="chips" role="group" aria-label={t.organize.modeLabel}>
               {(['minimal', 'full'] as const).map((m) => (
-                <button key={m} className={mode === m ? 'on' : ''} aria-pressed={mode === m} disabled={busy} onClick={() => setMode(m)}>
+                <button
+                  key={m}
+                  className={!unplacedOnly && mode === m ? 'on' : ''}
+                  aria-pressed={!unplacedOnly && mode === m}
+                  disabled={busy}
+                  onClick={() => {
+                    setUnplacedOnly(false)
+                    setMode(m)
+                  }}
+                >
                   {t.organize.mode[m]}
                 </button>
               ))}
+              <button className={unplacedOnly ? 'on' : ''} aria-pressed={unplacedOnly} disabled={busy} onClick={() => setUnplacedOnly(true)}>
+                {t.organize.unplacedMode(advice.unplaced.length)}
+              </button>
             </div>
-            <p className="muted">{t.organize.modeHint[mode]}</p>
+            <p className="muted">{unplacedOnly ? t.organize.unplacedHint : t.organize.modeHint[mode]}</p>
           </div>
         )}
         {!plan && scope !== 'categories' && (pickable.length > 1 || offCount > 0) && (
