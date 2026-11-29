@@ -9,7 +9,8 @@ import { isSyncWrite, TABLES, type SyncResult } from './sync'
  * จึงแจ้งว่ามีการแก้ไขค้างอยู่ ให้กดซิงก์ครั้งเดียว
  */
 
-export const DELAY = 60_000
+/** ซิงก์อัตโนมัติทุก 5 นาทีเมื่อมีการแก้ไขค้างอยู่ */
+export const DELAY = 5 * 60_000
 const DIRTY = 'gong-dong.dirtyAt'
 
 export interface AutoState {
@@ -27,6 +28,8 @@ export interface AutoState {
   auto: boolean
   /** เปิดแอปมาแล้วยังไม่ได้รับข้อมูลจากเครื่องอื่น (ไม่มีสิทธิ์ซิงก์เอง ต้องให้ผู้ใช้กด) */
   pull: boolean
+  /** ระหว่างซิงก์: รูปที่รับส่งไปแล้ว / ทั้งหมด (ยังไม่ถึงขั้นรูป = null) */
+  progress: { done: number; total: number } | null
 }
 
 const read = (key: string) => {
@@ -48,6 +51,7 @@ const write = (key: string, value: string | null) => {
 let phase: AutoState['phase'] = 'idle'
 let needsTap = false
 let needsPull = false
+let progress: AutoState['progress'] = null
 /** ซิงก์ครั้งล่าสุดเก่ากว่านี้ ถือว่าควรรับข้อมูลจากเครื่องอื่นอีกรอบเมื่อเปิดแอป */
 const STALE = 10 * 60_000
 let error: unknown = null
@@ -73,15 +77,25 @@ export function getState(): AutoState {
     const pending = Boolean(s.googleAccount && read(DIRTY))
     // ปิดซิงก์อัตโนมัติ: ไม่ขึ้นแถบเตือนให้กดซิงก์ (ผู้ใช้เลือกซิงก์เอง)
     const pull = Boolean(s.googleAccount) && needsPull && s.autoSync && Date.now() - s.lastSyncAt >= STALE
-    snapshot = { phase, pending, pull, needsTap: (pending && needsTap && s.autoSync) || pull, error, lastSyncAt: s.lastSyncAt, account: s.googleAccount, auto: s.autoSync }
+    snapshot = { phase, pending, pull, needsTap: (pending && needsTap && s.autoSync) || pull, progress, error, lastSyncAt: s.lastSyncAt, account: s.googleAccount, auto: s.autoSync }
   }
   return snapshot
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined
+/** มีรอบซิงก์อัตโนมัติรออยู่แล้ว (การแก้ไขเพิ่มไม่เลื่อนรอบออกไป จะได้ซิงก์ทุก 5 นาทีจริงแม้แก้ไขต่อเนื่อง) */
+let waiting = false
 function schedule(delay = DELAY) {
   clearTimeout(timer)
-  timer = setTimeout(() => void auto(), delay)
+  waiting = true
+  timer = setTimeout(() => {
+    waiting = false
+    void auto()
+  }, delay)
+}
+function unschedule() {
+  clearTimeout(timer)
+  waiting = false
 }
 
 let lastMark = 0
@@ -93,9 +107,9 @@ function markDirty() {
   lastMark = now
   const wasClean = !read(DIRTY)
   write(DIRTY, String(now))
-  // นับ 1 นาทีใหม่ทุกครั้งที่แก้ จะได้ไม่ซิงก์กลางการพิมพ์หรือเพิ่มหนังสือทีละหลายเล่ม
+  // รอบถัดไปอยู่ห่างจากการแก้ไขแรกที่ค้าง 5 นาที (ไม่เลื่อนออกทุกครั้งที่แก้)
   retry = 0
-  if (loadSettings().autoSync) schedule()
+  if (loadSettings().autoSync && !waiting) schedule()
   if (wasClean) emit()
 }
 
@@ -183,7 +197,16 @@ export async function syncNow(
     emit()
     const dirtyBefore = read(DIRTY)
     const store = drive.driveStore(token)
-    const result = await syncAll(db, store, onProgress, () => mine !== epoch)
+    const result = await syncAll(
+      db,
+      store,
+      (done, total) => {
+        progress = { done, total }
+        emit()
+        onProgress?.(done, total)
+      },
+      () => mine !== epoch,
+    )
     if (mine !== epoch) throw new Error('cancelled')
     // การตั้งค่าที่ใช้ร่วมกัน (AI และ key เป้าการอ่าน): ไฟล์แยกในโฟลเดอร์เดียวกัน
     const { syncShared } = await import('./sharedSettings')
@@ -205,6 +228,7 @@ export async function syncNow(
   } finally {
     if (running === job) running = null
     phase = 'idle'
+    progress = null
     emit()
   }
 }
@@ -220,9 +244,9 @@ export async function idle(): Promise<void> {
  */
 export async function reset(): Promise<void> {
   epoch++
-  clearTimeout(timer)
+  unschedule()
   await idle()
-  clearTimeout(timer)
+  unschedule()
   write(DIRTY, null)
   needsTap = false
   needsPull = false
@@ -234,7 +258,7 @@ export async function reset(): Promise<void> {
 /** เปิด/ปิดซิงก์อัตโนมัติ เปิดแล้วมีของค้างอยู่ ซิงก์ให้ในไม่กี่วินาที */
 export function setAutoSync(on: boolean): void {
   saveSettings({ ...loadSettings(), autoSync: on })
-  clearTimeout(timer)
+  unschedule()
   if (!on) needsTap = needsPull = false
   else if (read(DIRTY)) schedule(2000)
   emit()
@@ -290,4 +314,8 @@ export function start(): void {
   if (read(DIRTY) && loadSettings().autoSync) schedule(4000)
   // เปิดแอปมาใหม่: รับข้อมูลจากเครื่องอื่น
   setTimeout(() => void catchUp(), 1500)
+  // ระหว่างเปิดแอปค้างไว้: ทุก 5 นาทีดูว่าถึงเวลารับข้อมูลจากเครื่องอื่นหรือยัง (ทำเฉพาะตอนแอปอยู่หน้าจอ)
+  setInterval(() => {
+    if (document.visibilityState === 'visible') void catchUp()
+  }, DELAY)
 }

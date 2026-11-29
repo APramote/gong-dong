@@ -9,6 +9,7 @@ import { yearReview } from './yearReview'
 import { emptyBook } from '../db/repo'
 import { buildSuggestPrompt, readSuggestion } from './suggest'
 import { bestOf, duplicateGroups, pairKey } from './duplicates'
+import { findMisplaced } from './misplaced'
 import type { Book } from '../db/types'
 
 test('เลือกรุ่น Flash ตัวเสถียรที่เลขรุ่นสูงสุด', () => {
@@ -762,5 +763,40 @@ test('ผลค้นข้อมูลจาก AI: แยกคำโปรย
     expect(bestOf([thin, rich]).id).toBe('b2')
     expect(bestOf([bk('b9', 'ก'), bk('b3', 'ก')]).id).toBe('b3')
     expect(bestOf([bk('b1', 'ก', { authors: 'x' }), bk('b2', 'ก', { signed: true, price: 300 })]).id).toBe('b2')
+  })
+}
+
+{
+  const place = (id: string, kind: string) => ({ id, kind, name: id, bookcaseId: null, order: 0, location: '', label: '', createdAt: 1, updatedAt: 1, deletedAt: null }) as never
+  const bk = (id: string, placeId: string | null, categoryId: string | null, over: Partial<Book> = {}): Book =>
+    ({ ...emptyBook, id, createdAt: 1, updatedAt: 1, deletedAt: null, title: id, placeId, categoryId, ...over }) as Book
+  const places = [place('s1', 'shelf'), place('s2', 'shelf'), place('bx', 'box'), place('pl', 'pile')]
+  test('เก็บผิดที่: เล่มที่อยู่นอกบ้านของหมวด แนะนำกลับบ้าน', () => {
+    const books = [
+      ...[1, 2, 3, 4].map((i) => bk('n' + i, 's1', 'นิยาย')),
+      ...[1, 2, 3, 4].map((i) => bk('h' + i, 's2', 'ประวัติ')),
+      bk('x', 's2', 'นิยาย'),
+      bk('inbox', 'bx', 'นิยาย'),
+      bk('inpile', 'pl', 'นิยาย'),
+      bk('nocat', 's2', null),
+      bk('hand', null, 'นิยาย', { takenAt: 5 }),
+    ]
+    const found = findMisplaced(books, places)
+    expect(found.map((m) => m.book.id)).toEqual(['x'])
+    expect(found[0]).toMatchObject({ from: 's2', to: 's1', why: 'category', there: 4, here: 1 })
+  })
+  test('เก็บผิดที่: หมวดที่แบ่งสองชั้นพอ ๆ กัน หรือเป็นหมวดหลักของชั้น ไม่นับ', () => {
+    const books = [...[1, 2, 3, 4].map((i) => bk('a' + i, 's1', 'นิยาย')), ...[1, 2, 3].map((i) => bk('b' + i, 's2', 'นิยาย')), bk('c', 's2', 'อื่น')]
+    expect(findMisplaced(books, places)).toEqual([])
+  })
+  test('เก็บผิดที่: เล่มของชุดที่แยกจากชุด แนะนำไปอยู่กับชุด และไม่แยกชุดตามหมวด', () => {
+    const books = [
+      ...[1, 2, 3].map((i) => bk('v' + i, 's1', 'การ์ตูน', { seriesId: 'se' })),
+      bk('v4', 's2', 'การ์ตูน', { seriesId: 'se' }),
+      ...[1, 2, 3, 4, 5, 6].map((i) => bk('k' + i, 's2', 'การ์ตูน')),
+    ]
+    const found = findMisplaced(books, places)
+    // v4 ไปอยู่กับชุด ส่วน v1-v3 อยู่กับชุดแล้ว ไม่ถูกดึงไปตามหมวด
+    expect(found.map((m) => [m.book.id, m.to, m.why])).toEqual([['v4', 's1', 'series']])
   })
 }

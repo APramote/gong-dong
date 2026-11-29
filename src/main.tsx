@@ -27,6 +27,7 @@ const CategoriesPage = page(() => import('./pages/CategoriesPage'), 'CategoriesP
 const RandomPage = page(() => import('./pages/RandomPage'), 'RandomPage')
 const CheckPage = page(() => import('./pages/CheckPage'), 'CheckPage')
 const DuplicatesPage = page(() => import('./pages/DuplicatesPage'), 'DuplicatesPage')
+const MisplacedPage = page(() => import('./pages/MisplacedPage'), 'MisplacedPage')
 const WishlistPage = page(() => import('./pages/WishlistPage'), 'WishlistPage')
 const SeriesListPage = page(() => import('./pages/SeriesPage'), 'SeriesListPage')
 const SeriesPage = page(() => import('./pages/SeriesPage'), 'SeriesPage')
@@ -86,7 +87,7 @@ const ICONS = {
 /** หน้าย่อยแต่ละหน้าอยู่ใต้แท็บไหน ใช้ไฮไลต์แท็บและทำลิงก์ย้อนกลับ */
 const GROUPS: { root: string; label: string; paths: string[] }[] = [
   { root: '/reading', label: t.nav.reading, paths: ['/reading'] },
-  { root: '/places', label: t.nav.places, paths: ['/places', '/place', '/view', '/labels', '/organize', '/scan'] },
+  { root: '/places', label: t.nav.places, paths: ['/places', '/place', '/view', '/labels', '/organize', '/scan', '/misplaced'] },
   { root: '/stats', label: t.nav.stats, paths: ['/stats', '/year'] },
   { root: '/', label: t.nav.library, paths: ['/add', '/book', '/check', '/duplicates', '/wishlist', '/series', '/quotes', '/random', '/categories'] },
 ]
@@ -192,6 +193,7 @@ const router = createHashRouter([
       { path: 'random', element: <RandomPage /> },
       { path: 'check', element: <CheckPage /> },
       { path: 'duplicates', element: <DuplicatesPage /> },
+      { path: 'misplaced', element: <MisplacedPage /> },
       { path: 'wishlist', element: <WishlistPage /> },
       { path: 'series', element: <SeriesListPage /> },
       { path: 'series/:id', element: <SeriesPage /> },

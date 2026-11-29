@@ -3042,3 +3042,61 @@ body.no-scroll {
 .place-tile-text .muted {
   font-size: 0.82rem;
 }
+
+/* ---------- เล่มที่เก็บผิดที่ ---------- */
+.misplaced-filters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 10px 0 14px;
+}
+.misplaced-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 0.85rem;
+  min-width: 0;
+}
+.misplaced-group {
+  margin-bottom: 14px;
+}
+.misplaced-group h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+.misplaced-group h2 .muted {
+  font-family: var(--sans);
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+.misplaced-row {
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.misplaced-pick {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.misplaced-to {
+  flex: 1 1 220px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.misplaced-to > span {
+  flex: none;
+}
+.misplaced-to select {
+  flex: 1;
+  min-width: 0;
+}
+.misplaced-apply {
+  position: sticky;
+  bottom: 84px;
+  padding: 10px 0;
+  background: var(--bg);
+}

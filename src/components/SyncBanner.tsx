@@ -35,6 +35,14 @@ export function SyncBanner() {
   useEffect(() => {
     if (show) void import('../lib/drive').then((m) => m.preload())
   }, [show])
+  // ซิงก์เบื้องหลัง (ไม่ได้กดจากแถบนี้): แถบสถานะพร้อมความคืบหน้า หายเองเมื่อเสร็จ
+  if (state.phase === 'syncing' && !busy)
+    return (
+      <div className="update-banner info-banner" role="status">
+        <Ring value={state.progress && state.progress.total ? state.progress.done / state.progress.total : undefined} />
+        <span>{state.progress && state.progress.total ? t.sync.covers(state.progress.done, state.progress.total) : t.sync.syncing}</span>
+      </div>
+    )
   if (!show) return null
   return (
     <div className="update-banner" role="status">

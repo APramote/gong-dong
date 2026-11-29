@@ -88,6 +88,9 @@ export function PlacesPage() {
           <Link to="/labels" className="btn">
             {t.labels.title}
           </Link>
+          <Link to="/misplaced" className="btn">
+            {t.misplaced.open}
+          </Link>
           <Link to="/organize" className="btn">
             {t.organize.open}
           </Link>
