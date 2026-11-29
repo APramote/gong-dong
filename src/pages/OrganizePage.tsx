@@ -243,6 +243,15 @@ export function OrganizePage() {
   // ที่เก็บที่เลือกจัดได้ (ชั้น ลิ้นชัก กล่อง) และจำนวนเล่มในแต่ละที่
   const pickable = destGroups.flatMap((g) => g.options)
   const offCount = pickable.filter((o) => off.has(o.id)).length
+  // จัดกลุ่มสำหรับแสดงเป็นการ์ด: แยกตามตู้ (ชั้นบนลงล่าง แล้วลิ้นชัก) แล้วตามด้วยกล่อง
+  const pickIds = new Set(pickable.map((o) => o.id))
+  const pickGroups = [
+    ...bookcases.map((bc) => {
+      const inCase = places.filter((p) => p.bookcaseId === bc.id && pickIds.has(p.id))
+      return { title: bc.name, items: [...inCase.filter((p) => p.kind === 'shelf').reverse(), ...inCase.filter((p) => p.kind !== 'shelf')] }
+    }),
+    { title: t.places.boxes, items: places.filter((p) => p.kind === 'box' && pickIds.has(p.id)) },
+  ].filter((g) => g.items.length > 0)
   const countIn = new Map<string, number>()
   for (const b of books) if (b.placeId) countIn.set(b.placeId, (countIn.get(b.placeId) ?? 0) + 1)
   /** ปลายทางที่ใช้จริงของกลุ่ม: ที่ผู้ใช้เลือกแทน ถ้าที่นั้นยังอยู่ ไม่อย่างนั้นใช้ตามแผน */
@@ -541,28 +550,31 @@ export function OrganizePage() {
                 {t.organize.selectNone}
               </button>
             </p>
-            {destGroups.map((g) => (
+            {pickGroups.map((g) => (
               <fieldset key={g.title} className="place-pick-group">
                 <legend>{g.title}</legend>
-                {g.options.map((o) => (
-                  <label key={o.id} className="check">
-                    <input
-                      type="checkbox"
-                      checked={!off.has(o.id)}
-                      disabled={busy}
-                      onChange={() =>
-                        setOff((cur) => {
-                          const next = new Set(cur)
-                          if (!next.delete(o.id)) next.add(o.id)
-                          return next
-                        })
-                      }
-                    />
-                    <span>
-                      {o.label} <span className="muted">{t.dash.books(countIn.get(o.id) ?? 0)}</span>
-                    </span>
-                  </label>
-                ))}
+                <div className="place-tiles">
+                  {g.items.map((o) => (
+                    <label key={o.id} className={`place-tile${off.has(o.id) ? '' : ' on'}`}>
+                      <input
+                        type="checkbox"
+                        checked={!off.has(o.id)}
+                        disabled={busy}
+                        onChange={() =>
+                          setOff((cur) => {
+                            const next = new Set(cur)
+                            if (!next.delete(o.id)) next.add(o.id)
+                            return next
+                          })
+                        }
+                      />
+                      <span className="place-tile-text">
+                        <strong>{o.name}</strong>
+                        <span className="muted">{t.dash.books(countIn.get(o.id) ?? 0)}</span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
               </fieldset>
             ))}
           </details>
