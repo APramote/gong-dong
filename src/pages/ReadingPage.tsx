@@ -1,9 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { repo } from '../db/repo'
 import type { Book, ReadingSession } from '../db/types'
-import { CoverThumb } from '../components/Cover'
+import { CoverFull, CoverThumb } from '../components/Cover'
+import { categoryHue } from '../components/BookRow'
+import { Ring } from '../components/Ring'
+import { useCategoryNames } from '../lib/categoryNames'
+import { aiOn, aiReady, askJson } from '../lib/ai'
+import { aiErrorText } from '../lib/aiError'
+import { buildRecommendPrompt, loadAiPicks, readRecommend, recommendSchema, saveAiPicks } from '../lib/recommend'
 import { CheckInForm } from '../components/CheckInForm'
 import { ReturnForm } from '../components/ReturnForm'
 import { SessionList } from '../components/SessionList'
@@ -178,27 +184,55 @@ function Desk({
   )
 }
 
-/** มือว่าง: เสนอเล่มจากกองดองให้หยิบ */
-function Suggestions({ books }: { books: Book[] }) {
+/** มือว่าง: เสนอเล่มจากกองดองให้หยิบ — การ์ดปกชัด มีคำโปรยชวนอ่าน และให้ AI เลือกจากประวัติการอ่านได้ */
+function Suggestions({ books, sessions }: { books: Book[]; sessions: ReadingSession[] }) {
   const navigate = useNavigate()
+  const names = useCategoryNames()
+  const [ai, setAi] = useState(loadAiPicks)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
   // เล่มที่ให้มะเขือ 3 ลูกขึ้นไปไม่นำมาแนะนำ
   const dong = books.filter((b) => b.status === 'dong' && !b.takenAt && (b.rating ?? 0) > -3)
-  const picks: { book: Book; note: string }[] = []
-  const add = (b: Book | undefined, note: string) => b && !picks.some((p) => p.book.id === b.id) && picks.push({ book: b, note })
-  add(
-    dong.filter((b) => b.pages).sort((a, b) => a.pages! - b.pages!)[0],
-    t.reading.suggestShort(dong.filter((b) => b.pages).sort((a, b) => a.pages! - b.pages!)[0]?.pages ?? 0),
-  )
-  const oldest = [...dong].sort((a, b) => a.createdAt - b.createdAt)[0]
-  add(oldest, oldest ? t.dash.oldest(new Date(oldest.createdAt).toLocaleDateString('th-TH', { month: 'short', year: '2-digit' })) : '')
-  const newest = [...dong].sort((a, b) => b.createdAt - a.createdAt)[0]
-  add(newest, newest ? timeAgo(newest.createdAt) : '')
+  const picks: { book: Book; note: string; reason?: string }[] = []
+  const add = (b: Book | undefined, note: string, reason?: string) => b && !picks.some((p) => p.book.id === b.id) && picks.push({ book: b, note, reason })
+  // คำแนะนำของ AI (จำไว้ในเครื่อง): แสดงเฉพาะเล่มที่ยังดองอยู่ เล่มที่หยิบหรืออ่านไปแล้วหลุดออกเอง
+  const aiPicks = (ai?.picks ?? []).map((p) => ({ ...p, book: dong.find((b) => b.id === p.bookId) })).filter((p) => p.book)
+  for (const p of aiPicks) add(p.book, t.reading.aiPick, p.reason)
+  if (!aiPicks.length) {
+    const shortest = dong.filter((b) => b.pages).sort((a, b) => a.pages! - b.pages!)[0]
+    add(shortest, t.reading.suggestShort(shortest?.pages ?? 0))
+    const oldest = [...dong].sort((a, b) => a.createdAt - b.createdAt)[0]
+    add(oldest, oldest ? t.dash.oldest(new Date(oldest.createdAt).toLocaleDateString('th-TH', { month: 'short', year: '2-digit' })) : '')
+    const newest = [...dong].sort((a, b) => b.createdAt - a.createdAt)[0]
+    add(newest, newest ? timeAgo(newest.createdAt) : '')
+    // เกณฑ์ข้างบนชี้เล่มซ้ำกัน: เติมให้ครบ 3 ใบ เล่มที่มีคำโปรยหรือเรื่องย่อก่อน
+    for (const b of [...dong].sort((x, y) => Number(Boolean(y.blurb || y.synopsis)) - Number(Boolean(x.blurb || x.synopsis)))) {
+      if (picks.length >= 3) break
+      add(b, t.reading.suggestMore)
+    }
+  }
+
+  async function askAi() {
+    setBusy(true)
+    setError('')
+    try {
+      const input = buildRecommendPrompt(books, sessions, (b) => (b.categoryId && names.get(b.categoryId)) || '')
+      const got = readRecommend(await askJson(input.prompt, recommendSchema), input)
+      if (!got.length) return setError(t.reading.aiNone)
+      saveAiPicks(got)
+      setAi({ at: Date.now(), picks: got })
+    } catch (e) {
+      setError(aiErrorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
     <div className="empty-hand">
       <h2>{t.reading.emptyTitle}</h2>
       <p className="muted">
-        {books.length === 0 ? t.reading.noBooksLead : dong.length ? t.reading.emptyLead : t.reading.noDongLead}
+        {books.length === 0 ? t.reading.noBooksLead : dong.length ? (aiPicks.length ? t.reading.aiLead : t.reading.emptyLead) : t.reading.noDongLead}
       </p>
       {dong.length === 0 && (
         <Link to={books.length === 0 ? '/add' : '/'} className="btn">
@@ -206,29 +240,64 @@ function Suggestions({ books }: { books: Book[] }) {
         </Link>
       )}
       {picks.length > 0 && (
-        <div className="suggest-row">
-          {picks.map(({ book, note }) => (
-            <button
-              key={book.id}
-              className="suggest-book"
-              onClick={async () => {
-                await repo.takeBook(book.id)
-                navigate('/reading')
-              }}
-            >
-              <CoverThumb bookId={book.id} title={book.title} color={book.spineColor} />
-              <span className="suggest-title">{book.title}</span>
-              <span className="row-sub">{note}</span>
-              <span className="suggest-take">{t.reading.takeShort}</span>
-            </button>
-          ))}
-        </div>
+        <ul className="rec-cards">
+          {picks.map(({ book, note, reason }) => {
+            const category = (book.categoryId && names.get(book.categoryId)) || ''
+            const hook = reason || book.blurb || book.synopsis
+            return (
+              <li key={book.id} className="rec-card">
+                <Link to={`/book/${book.id}`} className="rec-cover" aria-label={book.title}>
+                  <CoverFull bookId={book.id} title={book.title} color={book.spineColor} />
+                </Link>
+                <div className="rec-body">
+                  <Link to={`/book/${book.id}`} className="rec-title">
+                    {book.title}
+                  </Link>
+                  {book.authors && <span className="row-sub">{book.authors}</span>}
+                  <span className="rec-meta">
+                    <span className={`rec-note${reason ? ' ai' : ''}`}>{note}</span>
+                    {category && (
+                      <span className="cat-chip" style={{ '--hue': categoryHue(category) } as CSSProperties}>
+                        {category}
+                      </span>
+                    )}
+                    {book.pages ? <span className="muted">{t.common.pages(book.pages)}</span> : null}
+                  </span>
+                  {hook && <p className={`rec-hook${reason ? ' ai' : ''}`}>{hook}</p>}
+                  <button
+                    className="btn small primary"
+                    onClick={async () => {
+                      await repo.takeBook(book.id)
+                      navigate('/reading')
+                    }}
+                  >
+                    {t.reading.take}
+                  </button>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
       )}
-      {dong.length > 1 && (
-        <Link to="/random" className="btn">
-          {t.reading.random}
-        </Link>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
       )}
+      <div className="actions">
+        {aiOn() && dong.length > 3 && (
+          <button className="btn ai-btn" disabled={busy || !aiReady()} onClick={askAi}>
+            {busy && <Ring size={18} />}
+            {busy ? t.reading.aiBusy : aiPicks.length ? t.reading.aiAgain : t.reading.aiAsk}
+          </button>
+        )}
+        {dong.length > 1 && (
+          <Link to="/random" className="btn">
+            {t.reading.random}
+          </Link>
+        )}
+      </div>
+      {aiOn() && dong.length > 3 && !aiPicks.length && <p className="muted rec-ai-hint">{t.reading.aiHint}</p>}
     </div>
   )
 }
@@ -272,7 +341,7 @@ export function ReadingPage() {
       </div>
 
       {inHand.length === 0 ? (
-        <Suggestions books={books} />
+        <Suggestions books={books} sessions={sessions} />
       ) : (
         inHand.map((b) => (
           <Desk

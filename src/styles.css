@@ -3537,3 +3537,91 @@ p.start-head {
 .misplaced-full {
   color: var(--danger);
 }
+
+/* ---------- การ์ดแนะนำเล่ม (มือว่าง): ปกชัด มีคำโปรยชวนอ่าน ---------- */
+.rec-cards {
+  display: grid;
+  gap: 14px;
+  width: 100%;
+  margin: 6px 0;
+  padding: 0;
+  list-style: none;
+}
+.rec-card {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.rec-cover {
+  flex: none;
+  width: 108px;
+}
+.rec-cover .thumb {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 3;
+  border-radius: 4px 6px 6px 4px;
+  object-fit: cover;
+  font-size: 2rem;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 0.18);
+}
+.rec-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.rec-title {
+  font-family: var(--serif);
+  font-size: 1.12rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.rec-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 0.82rem;
+}
+.rec-note {
+  color: var(--accent);
+  font-weight: 600;
+}
+.rec-note.ai::before {
+  content: '✦ ' / '';
+}
+.empty-hand .rec-hook {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin: 2px 0 6px;
+  font-family: var(--serif);
+  font-size: 0.98rem;
+  line-height: 1.55;
+  color: var(--text);
+}
+.rec-hook.ai {
+  padding-left: 10px;
+  border-left: 3px solid var(--accent);
+}
+.rec-ai-hint {
+  font-size: 0.85rem;
+}
+@media (min-width: 900px) {
+  .rec-cards {
+    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  }
+}

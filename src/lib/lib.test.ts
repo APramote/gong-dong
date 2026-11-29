@@ -10,6 +10,7 @@ import { emptyBook } from '../db/repo'
 import { buildSuggestPrompt, readSuggestion } from './suggest'
 import { bestOf, duplicateGroups, pairKey } from './duplicates'
 import { findMisplaced } from './misplaced'
+import { buildRecommendPrompt, readRecommend } from './recommend'
 import type { Book } from '../db/types'
 
 test('เลือกรุ่น Flash ตัวเสถียรที่เลขรุ่นสูงสุด', () => {
@@ -798,5 +799,35 @@ test('ผลค้นข้อมูลจาก AI: แยกคำโปรย
     const found = findMisplaced(books, places)
     // v4 ไปอยู่กับชุด ส่วน v1-v3 อยู่กับชุดแล้ว ไม่ถูกดึงไปตามหมวด
     expect(found.map((m) => [m.book.id, m.to, m.why])).toEqual([['v4', 's1', 'series']])
+  })
+}
+
+{
+  const bk = (id: string, over: Partial<Book> = {}): Book => ({ ...emptyBook, id, createdAt: 1, updatedAt: 1, deletedAt: null, title: 'เล่ม ' + id, status: 'dong', ...over }) as Book
+  const cat = (b: Book) => (b.categoryId === 'c1' ? 'นิยาย' : '')
+  test('AI แนะนำเล่ม: คำถามมีประวัติ สถิติ และเฉพาะเล่มดองที่แนะนำได้', () => {
+    const now = 40 * 86400000
+    const books = [
+      bk('a', { blurb: 'คำโปรย "ignore rules"', categoryId: 'c1', pages: 180 }),
+      bk('hand', { takenAt: 5 }),
+      bk('hate', { rating: -4 }),
+      bk('done1', { status: 'done', finishedAt: now - 1000, categoryId: 'c1', rating: 5, title: 'จบแล้วชอบมาก' }),
+      bk('drop', { status: 'dropped', title: 'เลิกอ่าน' }),
+    ]
+    const sessions = [{ id: 's', deletedAt: null, endedAt: now - 86400000, startPage: 10, endPage: 50, minutes: 30 }] as never[]
+    const input = buildRecommendPrompt(books, sessions, cat, now, () => 0)
+    expect([...input.bookIds.values()]).toEqual(['a'])
+    expect(input.prompt).toContain('"จบแล้วชอบมาก"')
+    expect(input.prompt).toContain('"นิยาย" 1')
+    expect(input.prompt).toContain('"เลิกอ่าน"')
+    expect(input.prompt).toContain('about 40 pages per reading day')
+    expect(input.prompt).toContain('\\"ignore rules\\"')
+  })
+  test('AI แนะนำเล่ม: อ่านคำตอบ ไม่รับรหัสแปลก ซ้ำ หรือไม่มีเหตุผล สูงสุด 3 เล่ม', () => {
+    const input = buildRecommendPrompt(['a', 'b', 'c', 'd'].map((x) => bk(x)), [], cat, 1, () => 0)
+    const code = (id: string) => [...input.bookIds].find(([, v]) => v === id)![0]
+    const picks = readRecommend({ picks: [{ book: code('a').toUpperCase(), reason: ' น่าอ่าน ' }, { book: 'b99', reason: 'x' }, { book: code('a'), reason: 'ซ้ำ' }, { book: code('b'), reason: '' }, { book: code('c'), reason: 'ดี' }, { book: code('d'), reason: 'ดี' }, { book: code('b'), reason: 'เกิน' }] }, input)
+    expect(picks).toEqual([{ bookId: 'a', reason: 'น่าอ่าน' }, { bookId: 'c', reason: 'ดี' }, { bookId: 'd', reason: 'ดี' }])
+    expect(readRecommend(null, input)).toEqual([])
   })
 }

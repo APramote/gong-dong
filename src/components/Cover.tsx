@@ -65,3 +65,16 @@ export function initial(title: string): string {
   const first = parts[0] ?? ''
   return /^[เแโใไ]$/.test(first) ? first + (parts[1] ?? '') : first.toUpperCase()
 }
+
+/** รูปปกเต็มความละเอียด (ไม่ใช่รูปย่อ) สำหรับที่ที่แสดงปกขนาดใหญ่ เช่น การ์ดแนะนำเล่ม — ไม่มีรูปใช้ปกผ้าสีเรียบ */
+export function CoverFull({ bookId, title = '', color }: { bookId: string; title?: string; color?: string }) {
+  const blob = useLiveQuery(() => repo.getCover(bookId), [bookId])
+  const url = useBlobUrl(blob)
+  return url ? (
+    <img className="thumb" src={url} alt="" loading="lazy" decoding="async" />
+  ) : (
+    <span className="thumb cloth" style={{ background: color || clothColor(bookId) }} aria-hidden>
+      {initial(title)}
+    </span>
+  )
+}
