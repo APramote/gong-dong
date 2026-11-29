@@ -1,8 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { repo } from '../db/repo'
 import { BookRow } from '../components/BookRow'
+import { CoverThumb } from '../components/Cover'
+import type { Book } from '../db/types'
 import { MAX_VOLUMES, ranges, summarize, type SeriesSummary } from '../lib/series'
 import { t } from '../th'
 
@@ -21,6 +23,43 @@ const status = (s: SeriesSummary) =>
     : s.missing.length
       ? t.series.missing(ranges(s.missing))
       : ''
+
+/** กว้างของปกหนึ่งเล่มในแถบปก รวมช่องไฟ (ต้องตรงกับ .cover-strip ใน styles.css) */
+const STRIP_COVER = 46
+const STRIP_GAP = 6
+
+/**
+ * ปกของทุกเล่มในชุด เรียงตามเลขเล่ม แถวเดียวเสมอ
+ * ใส่ไม่พอในแถว: แสดงเท่าที่ใส่ได้ ช่องสุดท้ายบอกจำนวนเล่มที่เหลือ (+N)
+ */
+function CoverStrip({ books }: { books: Book[] }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  const [width, setWidth] = useState(0)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const measure = () => setWidth(el.clientWidth)
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const fit = width ? Math.max(1, Math.floor((width + STRIP_GAP) / (STRIP_COVER + STRIP_GAP))) : books.length
+  // ล้น: เก็บช่องสุดท้ายไว้บอกจำนวนที่เหลือ
+  const shown = books.length > fit ? books.slice(0, Math.max(0, fit - 1)) : books
+  const more = books.length - shown.length
+  return (
+    <span className="cover-strip" ref={ref} aria-hidden>
+      {shown.map((b) => (
+        <span key={b.id} className="cover-strip-item" title={b.title}>
+          <CoverThumb bookId={b.id} title={b.title} color={b.spineColor} />
+          {b.seriesNo ? <span className="cover-strip-no">{b.seriesNo}</span> : null}
+        </span>
+      ))}
+      {more > 0 && <span className="cover-strip-more">+{more}</span>}
+    </span>
+  )
+}
 
 /** รายการชุดหนังสือทั้งหมด */
 export function SeriesListPage() {
@@ -50,6 +89,7 @@ export function SeriesListPage() {
                   {[t.series.have(s.total - s.missing.length, s.total), status(s)].filter(Boolean).join(' · ')}
                 </span>
                 <Progress s={s} />
+                <CoverStrip books={s.books} />
               </Link>
             </li>
           ))}
