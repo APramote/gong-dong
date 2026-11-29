@@ -5,8 +5,9 @@ import '@fontsource-variable/noto-serif-thai/wght.css'
 import './styles.css'
 import { t } from './th'
 import { UpdateBanner } from './components/UpdateBanner'
-import { SyncBanner, useAutoSync } from './components/SyncBanner'
+import { SyncBanner, SyncChip, useAutoSync } from './components/SyncBanner'
 import { InfoBanner } from './components/BulkInfo'
+import { Toast } from './components/Toast'
 import { start as startAutoSync } from './lib/autosync'
 import { LibraryPage } from './pages/LibraryPage'
 import { BookFormPage } from './pages/BookFormPage'
@@ -28,6 +29,7 @@ const RandomPage = page(() => import('./pages/RandomPage'), 'RandomPage')
 const CheckPage = page(() => import('./pages/CheckPage'), 'CheckPage')
 const DuplicatesPage = page(() => import('./pages/DuplicatesPage'), 'DuplicatesPage')
 const MisplacedPage = page(() => import('./pages/MisplacedPage'), 'MisplacedPage')
+const TidyPage = page(() => import('./pages/TidyPage'), 'TidyPage')
 const WishlistPage = page(() => import('./pages/WishlistPage'), 'WishlistPage')
 const SeriesListPage = page(() => import('./pages/SeriesPage'), 'SeriesListPage')
 const SeriesPage = page(() => import('./pages/SeriesPage'), 'SeriesPage')
@@ -87,7 +89,7 @@ const ICONS = {
 /** หน้าย่อยแต่ละหน้าอยู่ใต้แท็บไหน ใช้ไฮไลต์แท็บและทำลิงก์ย้อนกลับ */
 const GROUPS: { root: string; label: string; paths: string[] }[] = [
   { root: '/reading', label: t.nav.reading, paths: ['/reading'] },
-  { root: '/places', label: t.nav.places, paths: ['/places', '/place', '/view', '/labels', '/organize', '/scan', '/misplaced'] },
+  { root: '/places', label: t.nav.places, paths: ['/places', '/place', '/view', '/labels', '/organize', '/scan', '/misplaced', '/tidy'] },
   { root: '/stats', label: t.nav.stats, paths: ['/stats', '/year'] },
   { root: '/', label: t.nav.library, paths: ['/add', '/book', '/check', '/duplicates', '/wishlist', '/series', '/quotes', '/random', '/categories'] },
 ]
@@ -101,6 +103,7 @@ function Layout() {
   // จัดหมวดโดย AI เปิดมาจากหน้าหมวดหมู่ ทางกลับจึงเป็นหน้าหมวดหมู่ (แท็บคลัง) ไม่ใช่ที่เก็บ
   const fromCategories = pathname === '/organize' && new URLSearchParams(search).get('do') === 'categories'
   const navigate = useNavigate()
+  const tidyChild = !fromCategories && (pathname === '/organize' || pathname === '/misplaced')
   const group = pathname === '/' || fromCategories ? GROUPS[3] : GROUPS.find((g) => g.paths.some((p) => under(pathname, p)))
   const isRoot = pathname === '/' || GROUPS.some((g) => g.root === pathname)
   const tab = (to: string, label: string, icon: string) => (
@@ -116,6 +119,8 @@ function Layout() {
           <img className="brand-icon" src="./icon.svg" alt="" width="28" height="28" />
           {t.appName}
         </NavLink>
+        <span className="topbar-space" />
+        <SyncChip />
         <NavLink
           to="/settings"
           className="icon-link"
@@ -134,7 +139,7 @@ function Layout() {
         {!isRoot && !OWN_BACK.some((p) => under(pathname, p)) && (
           <p className="muted back-line">
             {group ? (
-              <Link to={fromCategories ? '/categories' : group.root}>‹ {fromCategories ? t.categories.title : group.label}</Link>
+              <Link to={fromCategories ? '/categories' : tidyChild ? '/tidy' : group.root}>‹ {fromCategories ? t.categories.title : tidyChild ? t.tidy.title : group.label}</Link>
             ) : (
               <button className="link-btn" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/'))}>
                 ‹ {t.common.back}
@@ -146,6 +151,7 @@ function Layout() {
           <Outlet />
         </Suspense>
       </main>
+      <Toast />
       <nav className="tabbar" aria-label={t.nav.menu}>
         {tab('/', t.nav.library, ICONS.library)}
         {tab('/reading', t.nav.reading, ICONS.reading)}
@@ -194,6 +200,7 @@ const router = createHashRouter([
       { path: 'check', element: <CheckPage /> },
       { path: 'duplicates', element: <DuplicatesPage /> },
       { path: 'misplaced', element: <MisplacedPage /> },
+      { path: 'tidy', element: <TidyPage /> },
       { path: 'wishlist', element: <WishlistPage /> },
       { path: 'series', element: <SeriesListPage /> },
       { path: 'series/:id', element: <SeriesPage /> },

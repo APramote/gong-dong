@@ -303,22 +303,29 @@ async function readTables(db: GongDongDB): Promise<Snapshot['tables']> {
 }
 
 /** sync สองทางกับที่เก็บกลาง */
+/** ขั้นตอนของการซิงก์หนึ่งรอบ ตามลำดับ */
+export type SyncStage = 'read' | 'merge' | 'covers' | 'write' | 'settings'
+
 export async function syncAll(
   db: GongDongDB,
   store: RemoteStore,
   onProgress: (done: number, total: number) => void = () => {},
   /** คืน true เมื่อผู้ใช้ออกจากระบบหรือล้างข้อมูลระหว่างซิงก์ ต้องหยุดก่อนเขียนอะไรเพิ่ม */
   cancelled: () => boolean = () => false,
+  /** แจ้งขั้นตอนที่กำลังทำ ใช้แสดงความคืบหน้า */
+  onStage: (stage: SyncStage) => void = () => {},
 ): Promise<SyncResult> {
   const stop = () => {
     if (cancelled()) throw new Error('cancelled')
   }
+  onStage('read')
   const names = await store.names()
   const got = names.has(DATA_FILE) ? await store.get(DATA_FILE) : null
   // ไฟล์ว่าง = สร้างไว้แต่ส่งเนื้อหาไม่สำเร็จ (เน็ตหลุดกลางทาง) ถือว่ายังไม่มีไฟล์ แล้วเขียนใหม่
   const file = got && got.size > 0 ? got : null
   const remote = file ? parseSnapshot(await file.text()) : empty()
   stop()
+  onStage('merge')
   const merged = await mergeTables(db, remote, true)
   let { pushed, pulled } = merged
 
@@ -364,6 +371,7 @@ export async function syncAll(
   }
 
   // เขียนไฟล์ข้อมูลหลังรูปขึ้นครบ รายการรูปจะไม่ชี้ไปยังไฟล์ที่ยังไม่มี
+  onStage('write')
   if (pushed > 0 || !file) {
     // อ่านจากเครื่องอีกครั้งตอนจะเขียน รวมสิ่งที่แก้ระหว่างรับส่งรูปด้วย
     const snapshot: Snapshot = { version: SNAPSHOT_VERSION, savedAt: Date.now(), tables: await readTables(db), covers: [...manifest.values()] }

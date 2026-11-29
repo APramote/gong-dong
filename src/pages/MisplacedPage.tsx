@@ -6,6 +6,7 @@ import type { Book } from '../db/types'
 import { findMisplaced, type Misplaced } from '../lib/misplaced'
 import { placeLabel } from '../placeLabel'
 import { t } from '../th'
+import { showToast, undoMoves } from '../components/Toast'
 
 /**
  * เล่มที่เก็บผิดที่: แอปดูจากการวางจริง (ชุดเดียวกันและหมวดเดียวกันอยู่ที่ไหนเป็นส่วนใหญ่) ไม่ใช้ AI
@@ -62,9 +63,11 @@ export function MisplacedPage() {
     try {
       const byDest = new Map<string, string[]>()
       for (const m of picked) byDest.set(target(m), [...(byDest.get(target(m)) ?? []), m.book.id])
+      const before = picked.map((m) => ({ id: m.book.id, placeId: m.from as string | null }))
       let moved = 0
       for (const [to, ids] of byDest) moved += await repo.moveBooks(ids, to)
       setDone(t.misplaced.moved(moved))
+      if (moved) showToast(t.misplaced.moved(moved), undoMoves(before, (x, to) => repo.moveBooks(x, to)))
     } catch {
       setError(t.misplaced.failed)
     } finally {

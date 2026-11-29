@@ -30,7 +30,7 @@ export function BulkInfo({ books, onStarted }: { books: Book[]; onStarted?: () =
       <span className="muted bulk-info-text">
         {job.running ? t.info.busy : todo.length ? t.info.hint(books.length - lacking.length, recent) : recent ? t.info.allRecent : t.info.allDone}
       </span>
-      <button className="btn primary" disabled={!todo.length || job.running} onClick={start}>
+      <button className="btn primary ai-btn" disabled={!todo.length || job.running} onClick={start}>
         {t.info.start(todo.length)}
       </button>
     </div>

@@ -9,7 +9,6 @@ import { bookcaseFields, bookcaseSizeFields, placeFields } from '../placeFields'
 import { bookcaseInitial, readWidth, saveBookcase } from '../lib/bookcaseSize'
 import { rowsOf, usage } from '../lib/capacity'
 import { t } from '../th'
-import { aiOn } from '../lib/ai'
 
 const VIEW_KEY = 'gong-dong.placesView'
 
@@ -88,17 +87,9 @@ export function PlacesPage() {
           <Link to="/labels" className="btn">
             {t.labels.title}
           </Link>
-          <Link to="/misplaced" className="btn">
-            {t.misplaced.open}
+          <Link to="/tidy" className="btn">
+            {t.tidy.title}
           </Link>
-          <Link to="/organize" className="btn">
-            {t.organize.open}
-          </Link>
-          {aiOn() && (
-            <Link to="/organize?do=places" className="btn">
-              {t.organize.openPlaces}
-            </Link>
-          )}
           <Link to="/scan" className="btn primary">
             {t.scan.open}
           </Link>

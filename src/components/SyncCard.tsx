@@ -148,7 +148,7 @@ export function SyncCard() {
             <span>
               <span className="row-title">{t.sync.autoSwitch}</span>
               <span className="row-sub">
-                {!auto.auto ? t.sync.autoOff : auto.error && auto.pending ? t.sync.autoRetry : t.sync.autoHint}
+                {!auto.auto ? t.sync.autoOff : auto.error && auto.pending ? t.sync.autoRetry : t.sync.autoShort}
               </span>
             </span>
           </label>
@@ -160,9 +160,15 @@ export function SyncCard() {
               }} />
             <span>
               <span className="row-title">{t.sync.settingsSwitch}</span>
-              <span className="row-sub">{s.syncSettings ? t.sync.settingsOn : t.sync.settingsOff}</span>
+              <span className="row-sub">{s.syncSettings ? t.sync.settingsShort : t.sync.settingsOff}</span>
             </span>
           </label>
+          {/* คำอธิบายเต็มพับไว้ หน้าตั้งค่าจะได้อ่านง่าย */}
+          <details className="more-info">
+            <summary>{t.sync.more}</summary>
+            <p className="muted">{t.sync.autoHint}</p>
+            <p className="muted">{t.sync.settingsOn}</p>
+          </details>
         </>
       ) : (
         <div className="actions">

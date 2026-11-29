@@ -465,7 +465,7 @@ export function OrganizePage() {
       )}
 
       {/* แผนของ AI ครอบคลุมคำแนะนำเบื้องต้นแล้ว ระหว่างดูแผนซ่อนส่วนนี้ไว้ ไม่ให้เล่มเดียวกันถูกเสนอสองที่ */}
-      {!plan && (scope !== 'categories' || !aiOn()) && (
+      {!plan && (scope === 'all' || !aiOn()) && (
       <section>
         <h2>{t.organize.rules}</h2>
         <p className="muted">{t.organize.rulesHint}</p>
@@ -600,7 +600,7 @@ export function OrganizePage() {
         )}
         {!plan && (
           <button
-            className="btn primary"
+            className="btn primary ai-btn"
             disabled={busy || !aiReady() || books.length === 0 || (scope !== 'categories' && pickable.length > 0 && offCount === pickable.length)}
             onClick={analyse}
           >

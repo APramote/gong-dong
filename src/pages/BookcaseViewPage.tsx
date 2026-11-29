@@ -149,7 +149,7 @@ export function BookcaseViewPage() {
     <>
       <div className="page-head">
         <div>
-          <p className="muted">
+          <p className="muted back-line">
             <Link to="/places">‹ {t.nav.places}</Link> · {t.places.bookcases}
           </p>
           <h1>{bookcase.name}</h1>

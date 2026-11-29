@@ -1,6 +1,6 @@
 import { db } from '../db/db'
 import { DEFAULT_GOOGLE_CLIENT_ID, defaultSettings, loadSettings, onSharedChange, saveSettings } from './settings'
-import { isSyncWrite, TABLES, type SyncResult } from './sync'
+import { type SyncStage, isSyncWrite, TABLES, type SyncResult } from './sync'
 
 /**
  * ซิงก์อัตโนมัติ: หลังการเปลี่ยนแปลงครั้งล่าสุด 1 นาที
@@ -29,7 +29,7 @@ export interface AutoState {
   /** เปิดแอปมาแล้วยังไม่ได้รับข้อมูลจากเครื่องอื่น (ไม่มีสิทธิ์ซิงก์เอง ต้องให้ผู้ใช้กด) */
   pull: boolean
   /** ระหว่างซิงก์: รูปที่รับส่งไปแล้ว / ทั้งหมด (ยังไม่ถึงขั้นรูป = null) */
-  progress: { done: number; total: number } | null
+  progress: { stage: SyncStage; done: number; total: number } | null
 }
 
 const read = (key: string) => {
@@ -52,6 +52,13 @@ let phase: AutoState['phase'] = 'idle'
 let needsTap = false
 let needsPull = false
 let progress: AutoState['progress'] = null
+
+/** ความคืบหน้าของรอบซิงก์เป็นสัดส่วน 0..1: อ่านจาก Drive → รวมข้อมูล → รับส่งรูป (ส่วนใหญ่ของเวลา) → ส่งขึ้น → การตั้งค่า */
+export function syncRatio(p: AutoState['progress']): number {
+  if (!p) return 0.03
+  const base = { read: 0.08, merge: 0.2, covers: 0.3, write: 0.88, settings: 0.95 }[p.stage]
+  return p.stage === 'covers' && p.total ? 0.3 + 0.55 * (p.done / p.total) : base
+}
 /** ซิงก์ครั้งล่าสุดเก่ากว่านี้ ถือว่าควรรับข้อมูลจากเครื่องอื่นอีกรอบเมื่อเปิดแอป */
 const STALE = 10 * 60_000
 let error: unknown = null
@@ -201,12 +208,18 @@ export async function syncNow(
       db,
       store,
       (done, total) => {
-        progress = { done, total }
+        progress = { stage: 'covers', done, total }
         emit()
         onProgress?.(done, total)
       },
       () => mine !== epoch,
+      (stage) => {
+        progress = { stage, done: 0, total: 0 }
+        emit()
+      },
     )
+    progress = { stage: 'settings', done: 0, total: 0 }
+    emit()
     if (mine !== epoch) throw new Error('cancelled')
     // การตั้งค่าที่ใช้ร่วมกัน (AI และ key เป้าการอ่าน): ไฟล์แยกในโฟลเดอร์เดียวกัน
     const { syncShared } = await import('./sharedSettings')

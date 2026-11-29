@@ -115,7 +115,7 @@ export function CategoriesPage() {
     <>
       <div className="page-head">
         <div>
-          <p className="muted">
+          <p className="muted back-line">
             <Link to="/">‹ {t.nav.library}</Link>
           </p>
           <h1>{t.categories.title}</h1>
@@ -312,7 +312,7 @@ export function CategoriesPage() {
         </p>
         {aiOn() && (
           <p>
-            <Link className="btn" to="/organize?do=categories">
+            <Link className="btn ai-btn" to="/organize?do=categories">
               {t.categories.organize}
             </Link>
           </p>

@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { getSharedAt, getState, subscribe, syncNow } from '../lib/autosync'
+import { getSharedAt, getState, subscribe, syncNow, syncRatio } from '../lib/autosync'
 import { syncErrorText } from '../lib/syncError'
 import { t } from '../th'
 import { Ring } from './Ring'
@@ -22,7 +22,17 @@ export function SyncBanner() {
   const [hidden, setHidden] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const show = state.needsTap && !hidden
+  // แถบเต็มขึ้นเฉพาะเมื่อมีการแก้ไขค้างส่งและแอปซิงก์เองไม่ได้ ส่วน "รับข้อมูลจากเครื่องอื่น" อยู่ที่ปุ่มสถานะมุมบน (SyncChip)
+  const show = ((state.needsTap && state.pending) || Boolean(error)) && !hidden
+  // ปุ่มสถานะมุมบนซิงก์ไม่สำเร็จ: แสดงเหตุผลที่แถบนี้ พร้อมปุ่มลองใหม่
+  useEffect(() => {
+    const onError = (e: Event) => {
+      setHidden(false)
+      setError(String((e as CustomEvent).detail ?? ''))
+    }
+    window.addEventListener(CHIP_ERROR, onError)
+    return () => window.removeEventListener(CHIP_ERROR, onError)
+  }, [])
   // ซ่อนไว้แล้วแต่มีของค้างรอบใหม่ (ซิงก์สำเร็จไปแล้วครั้งหนึ่ง) ให้แถบกลับมาได้
   // เหตุผลของแถบ: รับข้อมูลจากเครื่องอื่น หรือมีการแก้ไขค้างส่ง — กด "ภายหลัง" กับเหตุผลหนึ่ง ไม่ซ่อนอีกเหตุผลหนึ่ง
   const reason = !state.needsTap ? '' : state.pending ? 'pending' : 'pull'
@@ -36,11 +46,19 @@ export function SyncBanner() {
     if (show) void import('../lib/drive').then((m) => m.preload())
   }, [show])
   // ซิงก์เบื้องหลัง (ไม่ได้กดจากแถบนี้): แถบสถานะพร้อมความคืบหน้า หายเองเมื่อเสร็จ
+  const ratio = syncRatio(state.progress)
   if (state.phase === 'syncing' && !busy)
     return (
       <div className="update-banner info-banner" role="status">
-        <Ring value={state.progress && state.progress.total ? state.progress.done / state.progress.total : undefined} />
-        <span>{state.progress && state.progress.total ? t.sync.covers(state.progress.done, state.progress.total) : t.sync.syncing}</span>
+        <Ring value={ratio} />
+        <span>
+          {t.sync.stage[state.progress?.stage ?? 'read']}
+          {state.progress?.stage === 'covers' && state.progress.total ? ` ${state.progress.done}/${state.progress.total}` : ''}
+          <span className="muted"> · {Math.round(ratio * 100)}%</span>
+        </span>
+        <span className="sync-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(ratio * 100)} aria-label={t.sync.syncing}>
+          <span style={{ width: `${Math.round(ratio * 100)}%` }} />
+        </span>
       </div>
     )
   if (!show) return null
@@ -64,9 +82,57 @@ export function SyncBanner() {
         {busy && <Ring size={18} />}
         {busy ? t.sync.syncing : t.sync.syncNow}
       </button>
-      <button className="btn small" onClick={() => setHidden(true)}>
+      <button
+        className="btn small"
+        onClick={() => {
+          setHidden(true)
+          setError('')
+        }}
+      >
         {t.common.later}
       </button>
     </div>
+  )
+}
+
+const CHIP_ERROR = 'gong-dong-sync-error'
+
+/**
+ * ปุ่มสถานะซิงก์ที่มุมบน (เห็นเมื่อเข้าสู่ระบบ Google แล้ว): แตะเพื่อซิงก์
+ * มีจุดเมื่อควรรับข้อมูลจากเครื่องอื่นหรือมีการแก้ไขค้างส่ง ระหว่างซิงก์เป็นวงแหวน
+ */
+export function SyncChip() {
+  const state = useAutoSync()
+  const [busy, setBusy] = useState(false)
+  if (!state.account) return null
+  const working = busy || state.phase === 'syncing'
+  const label = working ? t.sync.syncing : state.pending ? t.sync.chipPending : state.pull ? t.sync.chipPull : t.sync.syncNow
+  return (
+    <button
+      className="icon-link sync-chip"
+      aria-label={label}
+      title={label}
+      disabled={working}
+      onClick={async () => {
+        setBusy(true)
+        try {
+          await syncNow(true)
+        } catch (e) {
+          window.dispatchEvent(new CustomEvent(CHIP_ERROR, { detail: syncErrorText(e) }))
+        }
+        setBusy(false)
+      }}
+    >
+      {working ? (
+        <Ring size={20} />
+      ) : (
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M20 12a8 8 0 0 1-13.7 5.6M4 12a8 8 0 0 1 13.7-5.6" />
+          <path d="M18 3v4h-4M6 21v-4h4" />
+        </svg>
+      )}
+      {!working && (state.pull || state.pending) && <span className="dot" aria-hidden />}
+      {!working && state.pull && !state.pending && <span className="sync-chip-text">{t.sync.chipShort}</span>}
+    </button>
   )
 }

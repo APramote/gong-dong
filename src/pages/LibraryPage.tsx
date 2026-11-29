@@ -11,6 +11,7 @@ import { aiOn } from '../lib/ai'
 import { guessVolumes } from '../lib/series'
 import { BulkInfo } from '../components/BulkInfo'
 import { t } from '../th'
+import { showToast, undoMoves } from '../components/Toast'
 import { duplicateGroups, loadIgnored } from '../lib/duplicates'
 
 const NO_PLACE = '__none__'
@@ -192,6 +193,22 @@ export function LibraryPage() {
   // เปลี่ยนเงื่อนไขค้นหาแล้วเริ่มแสดงหน้าแรกใหม่
   useEffect(() => setLimit(PAGE), [deferredQuery, status, placeId, categoryId, rating])
 
+  const [toolsOpen, setToolsOpen] = useState(() => {
+    try {
+      return localStorage.getItem('gong-dong.toolsOpen') === '1'
+    } catch {
+      return false
+    }
+  })
+  const toggleTools = () =>
+    setToolsOpen((open) => {
+      try {
+        localStorage.setItem('gong-dong.toolsOpen', open ? '0' : '1')
+      } catch {
+        // จำไม่ได้ก็แค่ปิดไว้รอบหน้า
+      }
+      return !open
+    })
   // จำนวนกลุ่มเล่มซ้ำ: คิดใหม่เมื่อรายการหนังสือเปลี่ยนเท่านั้น (ไม่คิดทุกครั้งที่พิมพ์ค้นหา)
   const dupCount = useMemo(() => (books ? duplicateGroups(books, loadIgnored()).length : 0), [books])
   if (!books) return <p className="empty">{t.common.loading}</p>
@@ -231,7 +248,10 @@ export function LibraryPage() {
       if (bulk === 'move') {
         // ย้ายตามลำดับที่เห็นในรายการ เล่มที่อยู่ในมือถูกข้าม
         const inHand = pickedShown.filter((b) => b.takenAt).length
+        // จดที่เดิมไว้ก่อนย้าย ให้กด "เลิกทำ" ได้
+        const before = pickedShown.filter((b) => !b.takenAt).map((b) => ({ id: b.id, placeId: b.placeId }))
         const moved = await repo.moveBooks(ids, target === NO_PLACE ? null : target)
+        if (moved) showToast(t.library.moved(moved, name || t.library.noPlace, 0), undoMoves(before, (x, to) => repo.moveBooks(x, to)))
         setMoveMsg(target === NO_PLACE ? t.library.unplaced(moved, inHand) : t.library.moved(moved, name, inHand))
       } else if (bulk === 'category') {
         setMoveMsg(t.library.categorized(await repo.setCategoryMany(ids, target === NO_CATEGORY ? null : target), name))
@@ -260,9 +280,10 @@ export function LibraryPage() {
           <p className="muted">{t.library.summary(books.length, dong)}</p>
         </div>
         <div className="actions">
-          <Link to="/categories" className="btn">
-            {t.categories.title}
-          </Link>
+          <button className={`btn${toolsOpen ? ' on' : ''}`} aria-expanded={toolsOpen} aria-controls="library-tools" onClick={toggleTools}>
+            {t.tools.open}
+            {dupCount > 0 && !toolsOpen && <span className="count-dot" aria-label={t.tools.duplicates(dupCount)} />}
+          </button>
           <Link to="/add" className="btn primary">
             {t.library.addBook}
           </Link>
@@ -291,7 +312,34 @@ export function LibraryPage() {
         </p>
       )}
 
-      <nav className="tools" aria-label={t.tools.label}>
+      {/* คลังว่าง: บอกทางเริ่มต้นสามขั้น (ขั้นที่ทำแล้วมีเครื่องหมาย) */}
+      {books.length === 0 && (
+        <ol className="start-steps" aria-label={t.tools.startTitle}>
+          <li className="start-head">{t.tools.startTitle}</li>
+          {(
+            [
+              ['/settings', t.tools.start1, t.tools.start1Hint, Boolean(loadSettings().googleAccount)],
+              ['/scan', t.tools.start2, t.tools.start2Hint, places.length > 0],
+              ['/add', t.tools.start3, t.tools.start3Hint, false],
+            ] as const
+          ).map(([to, title, hint, done], i) => (
+            <li key={to}>
+              <Link to={to} className={`start-step${done ? ' done' : ''}`}>
+                <span className="start-no">{done ? '✓' : i + 1}</span>
+                <span>
+                  <strong>{title}</strong>
+                  <span className="muted">{done ? t.tools.startDone : hint}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ol>
+      )}
+
+      {/* เครื่องมือ: พับไว้ รายการหนังสือจะได้อยู่ใกล้ด้านบน (จำว่าเปิดหรือปิดไว้) */}
+      {toolsOpen && (
+      <nav className="tools" id="library-tools" aria-label={t.tools.label}>
+        <Link to="/categories">{t.categories.title}</Link>
         {dong > 0 && <Link to="/random">{t.tools.random}</Link>}
         <Link to="/check">{t.tools.check}</Link>
         <Link to="/wishlist">{t.tools.wishlist}</Link>
@@ -299,6 +347,7 @@ export function LibraryPage() {
         <Link to="/quotes">{t.tools.quotes}</Link>
         {dupCount > 0 && <Link to="/duplicates">{t.tools.duplicates(dupCount)}</Link>}
       </nav>
+      )}
 
       {/* หนังสือที่อยู่ในมือ: ทางลัดกลับไปอ่านต่อ */}
       {books.some((b) => b.takenAt) && (
@@ -433,7 +482,7 @@ export function LibraryPage() {
       {shown.length === 0 ? (
         <p className="empty">{books.length === 0 ? t.library.empty : t.library.noMatch}</p>
       ) : (
-        <ul className="list">
+        <ul className="list book-grid">
           {shown.slice(0, limit).map((b) => (
             <BookRow
               key={b.id}

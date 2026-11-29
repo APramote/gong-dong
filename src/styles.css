@@ -3100,3 +3100,367 @@ body.no-scroll {
   padding: 10px 0;
   background: var(--bg);
 }
+
+/* ---------- หน้าดูหนังสือ ---------- */
+.book-view-top {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+}
+.book-view-top .cover {
+  width: 120px;
+  height: 174px;
+}
+.book-view-main {
+  flex: 1;
+  min-width: 0;
+}
+.book-view-main h1 {
+  margin: 0 0 4px;
+  font-size: 1.45rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.book-view-authors {
+  margin: 0 0 6px;
+  color: var(--muted);
+}
+.book-view-main .row-place {
+  margin: 0 0 8px;
+  font-size: 0.95rem;
+}
+.book-view-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 0 0 6px;
+}
+.chip-tag {
+  padding: 2px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 0.82rem;
+}
+.book-view-facts {
+  margin: 0;
+  font-size: 0.85rem;
+}
+.book-view-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.book-view-body h2 {
+  margin: 6px 0 2px;
+  font-size: 1rem;
+}
+.book-view-blurb {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 1.05rem;
+  line-height: 1.6;
+}
+.book-view-text {
+  margin: 0;
+  white-space: pre-line;
+  line-height: 1.6;
+}
+.book-view-links {
+  margin: 0;
+  padding-left: 18px;
+}
+/* ปุ่มบันทึกติดล่างจอระหว่างแก้ไข ไม่ต้องเลื่อนลงไปหา */
+.form .save-bar {
+  position: sticky;
+  bottom: 76px;
+  z-index: 2;
+  margin: 0 -4px;
+  padding: 10px 4px;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+}
+
+/* ---------- คลังบนมือถือ: ตัวกรองแถวเดียว (ปัดข้างได้) รายการหนังสือจะได้ขึ้นมาใกล้ด้านบน ---------- */
+@media (max-width: 559px) {
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .filters input[type='search'] {
+    flex: 1 0 100%;
+  }
+  .filters select {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 8px 4px 8px 8px;
+    font-size: 0.82rem;
+  }
+}
+.btn.on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.count-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: middle;
+}
+
+/* ---------- หน้ารวมจัดระเบียบ ---------- */
+.tidy-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.tidy-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+  transition: border-color 0.15s, transform 0.15s;
+}
+.tidy-card:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+.tidy-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--serif);
+  font-size: 1.1rem;
+}
+.tidy-card .muted {
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+.tidy-badge {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--accent);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+/* เครื่องหมายของงานที่เรียก AI (ใช้โควตา) */
+.ai-mark {
+  padding: 0 7px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent);
+  font-family: var(--sans);
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+/* แถบความคืบหน้าของการซิงก์เบื้องหลัง (เต็มความกว้างใต้ข้อความ) */
+.update-banner .sync-bar {
+  flex: 1 0 100%;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+.update-banner .sync-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.3s ease;
+}
+
+/* ---------- ปุ่มสถานะซิงก์ที่มุมบน ---------- */
+.topbar-space {
+  flex: 1;
+}
+.sync-chip {
+  width: auto;
+  min-width: 44px;
+  margin-right: 0;
+  padding: 0 6px;
+  gap: 6px;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.sync-chip:disabled {
+  cursor: default;
+}
+.sync-chip .dot {
+  right: auto;
+  left: 28px;
+}
+.sync-chip-text {
+  color: var(--accent);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+/* ---------- คำอธิบายเพิ่มเติมที่พับไว้ ---------- */
+.more-info > summary {
+  color: var(--muted);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.more-info p {
+  margin: 6px 0 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+/* ---------- เริ่มต้นใช้งาน (คลังว่าง) ---------- */
+.start-steps {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 20px;
+  padding: 0;
+  list-style: none;
+}
+.start-head {
+  font-family: var(--serif);
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+.start-step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+}
+.start-step > span:last-child {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.start-step .muted {
+  font-size: 0.85rem;
+}
+.start-no {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 700;
+}
+.start-step.done .start-no {
+  background: var(--line);
+  color: var(--text);
+}
+
+/* ---------- จอกว้าง (PC): เมนูเป็นแถบด้านซ้าย เนื้อหากว้างขึ้น ไม่มีอะไรลอยทับ ---------- */
+@media (min-width: 900px) {
+  .tabbar {
+    left: 0;
+    right: auto;
+    top: 53px;
+    bottom: 0;
+    width: 96px;
+    transform: none;
+    grid-template-columns: 1fr;
+    grid-auto-rows: 76px;
+    align-content: start;
+    padding-top: 12px;
+    border: 0;
+    border-right: 1px solid var(--line);
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .tabbar a {
+    font-size: 0.8rem;
+  }
+  main {
+    max-width: 1040px;
+    padding: 24px 32px 48px 128px;
+  }
+  /* ฟอร์มและข้อความยาวไม่ยืดเต็มจอ อ่านและกรอกง่าย */
+  main > .form,
+  main > form,
+  .book-view-body {
+    max-width: 720px;
+  }
+  .select-bar {
+    bottom: 16px;
+  }
+  .form .save-bar,
+  .misplaced-apply {
+    bottom: 0;
+  }
+  /* คลัง: รายการสองคอลัมน์ */
+  .book-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 28px;
+  }
+}
+
+/* ---------- ข้อความแจ้งผลพร้อมปุ่มเลิกทำ ---------- */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(72px + env(safe-area-inset-bottom));
+  z-index: 70;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: 10px 12px 10px 16px;
+  border-radius: 14px;
+  background: var(--ink, #221d18);
+  color: var(--ink-text, #f5f0e6);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.25);
+  font-size: 0.92rem;
+}
+.toast .link-btn {
+  color: inherit;
+  text-decoration: none;
+  font-size: 1.2rem;
+  padding: 0 4px;
+}
+@media (min-width: 900px) {
+  .toast {
+    bottom: 24px;
+  }
+}
+/* ปุ่มที่เรียก AI (ใช้โควตา): มีเครื่องหมายเดียวกันทุกที่ */
+.ai-btn::before {
+  content: '✦';
+  margin-right: 6px;
+  color: var(--accent);
+  font-size: 0.9em;
+}
+.btn.primary.ai-btn::before {
+  color: inherit;
+}
+
+/* ปุ่มข้อความยาวบนจอแคบ: ตัดบรรทัดได้ ไม่ดันจอให้ล้น */
+.btn.ai-btn {
+  white-space: normal;
+  text-align: left;
+}

@@ -88,6 +88,11 @@ export function BookFormPage() {
   const [returning, setReturning] = useState(false)
   const [checkingIn, setCheckingIn] = useState(false)
   const zoomRef = useRef<HTMLDialogElement>(null)
+  const viewZoomRef = useRef<HTMLDialogElement>(null)
+  // เล่มที่มีอยู่แล้วเปิดมาเป็นหน้าดูก่อน (กด "แก้ไข" หรือเปิดด้วย ?edit=1 จึงเป็นฟอร์ม) เล่มใหม่เป็นฟอร์มเลย
+  const [editing, setEditing] = useState(!id || params.get('edit') === '1')
+  const allCategories = useLiveQuery(() => repo.listCategories(), []) ?? []
+  const allSeries = useLiveQuery(() => repo.listSeries(), []) ?? []
   const coverUrl = useBlobUrl(newCover === undefined ? savedCover : newCover)
   const titleRef = useRef<HTMLInputElement>(null)
 
@@ -365,6 +370,11 @@ export function BookFormPage() {
     </label>
   )
 
+  // ข้อมูลของหน้าดู
+  const viewPlace = live?.placeId ? places.find((p) => p.id === live.placeId) : undefined
+  const viewCategory = (live?.categoryId && allCategories.find((c) => c.id === live.categoryId)?.name) || ''
+  const viewSeries = (live?.seriesId && allSeries.find((x) => x.id === live.seriesId)?.name) || ''
+  const viewFacts = live ? [live.publisher, live.year, live.pages ? t.common.pages(live.pages) : '', live.isbn ? `ISBN ${live.isbn}` : ''].filter(Boolean).join(' · ') : ''
   const tipPlaceRow = tip?.placeId ? places.find((p) => p.id === tip.placeId) : undefined
   // เล่มในมือที่เก็บล็อกอยู่ ที่เก็บที่ถูกลบไปแล้วไม่เสนอ
   const tipPlace = tipPlaceRow && !live?.takenAt ? placeLabel(tipPlaceRow, bookcases) : ''
@@ -383,8 +393,51 @@ export function BookFormPage() {
 
   return (
     <div className="form">
-      <h1>{id ? t.book.editTitle : t.book.newTitle}</h1>
-      {id && placeField}
+      {editing && <h1>{id ? t.book.editTitle : t.book.newTitle}</h1>}
+      {editing && id && placeField}
+      {!editing && live && (
+        <div className="book-view">
+          <div className="book-view-top">
+            {coverUrl ? (
+              <button type="button" className="cover-zoom" aria-label={t.book.zoomCover} title={t.book.zoomCover} onClick={() => viewZoomRef.current?.showModal()}>
+                <img className="cover" src={coverUrl} alt={isAi('cover') ? t.book.coverAi : t.book.cover} />
+              </button>
+            ) : (
+              <span className="cover" style={live.spineColor ? { background: live.spineColor } : undefined} />
+            )}
+            <div className="book-view-main">
+              <h1>{live.title}</h1>
+              {live.authors && <p className="book-view-authors">{live.authors}</p>}
+              <p className="row-place">
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                  <path d="M12 21s-6.5-6.1-6.5-11A6.5 6.5 0 0 1 12 3.5 6.5 6.5 0 0 1 18.5 10c0 4.9-6.5 11-6.5 11z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+                  <circle cx="12" cy="10" r="2.2" fill="currentColor" />
+                </svg>
+                {live.takenAt ? t.library.inHand : (viewPlace && placeLabel(viewPlace, bookcases)) || t.library.noPlace}
+              </p>
+              <p className="book-view-chips">
+                <span className={`status status-${live.status}`}>{t.status[live.status]}</span>
+                {viewCategory && <span className="chip-tag">{viewCategory}</span>}
+                {viewSeries && (
+                  <span className="chip-tag">
+                    {viewSeries}
+                    {live.seriesNo ? ` ${t.series.no(live.seriesNo)}` : ''}
+                  </span>
+                )}
+              </p>
+              {viewFacts && <p className="muted book-view-facts">{viewFacts}</p>}
+            </div>
+          </div>
+          {coverUrl && (
+            <dialog ref={viewZoomRef} className="cover-big" aria-label={t.book.zoomCover} onClick={() => viewZoomRef.current?.close()}>
+              <img src={coverUrl} alt={isAi('cover') ? t.book.coverAi : t.book.cover} />
+              <button type="button" className="btn small">
+                {t.book.zoomClose}
+              </button>
+            </dialog>
+          )}
+        </div>
+      )}
       {live && <Rating book={live} />}
       {live && (
         <div className="hand-bar">
@@ -446,6 +499,61 @@ export function BookFormPage() {
         </div>
       )}
 
+      {!editing && live && (
+        <div className="book-view-body">
+          {live.tags.length > 0 && (
+            <p className="book-view-chips">
+              {live.tags.map((x) => (
+                <span key={x} className="chip-tag">
+                  #{x}
+                </span>
+              ))}
+              {isAi('tags') && <AiBadge />}
+            </p>
+          )}
+          {live.blurb && (
+            <p className="book-view-blurb">
+              {isAi('blurb') && <AiBadge />}
+              {live.blurb}
+            </p>
+          )}
+          {live.synopsis && (
+            <section>
+              <h2>{t.book.synopsis}</h2>
+              <p className="book-view-text">{live.synopsis}</p>
+            </section>
+          )}
+          {live.reviewSummary && (
+            <section>
+              <h2>{t.book.reviewSummary}</h2>
+              <p className="book-view-text">{live.reviewSummary}</p>
+            </section>
+          )}
+          {live.note && (
+            <section>
+              <h2>{t.book.note}</h2>
+              <p className="book-view-text">{live.note}</p>
+            </section>
+          )}
+          {live.links.length > 0 && (
+            <ul className="book-view-links">
+              {live.links.map((l) => (
+                <li key={l.url}>
+                  <a className="link" href={l.url} target="_blank" rel="noopener noreferrer">
+                    {l.title || l.url}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="actions">
+            <button type="button" className="btn to-edit" onClick={() => setEditing(true)}>
+              {t.book.editOpen}
+            </button>
+          </div>
+        </div>
+      )}
+    {editing && (
     <form className="form" onSubmit={submit}>
       <div className="cover-edit">
         {coverUrl ? (
@@ -621,7 +729,7 @@ export function BookFormPage() {
       {aiOn() && (
         <div className="tip-box">
           <div className="actions">
-            <button type="button" className="btn small" disabled={tipBusy || !aiReady()} onClick={suggestFromAi}>
+            <button type="button" className="btn small ai-btn" disabled={tipBusy || !aiReady()} onClick={suggestFromAi}>
               {tipBusy && <Ring size={18} />}
               {tipBusy ? t.book.tipBusy : t.book.tipAsk}
             </button>
@@ -677,7 +785,7 @@ export function BookFormPage() {
         <div className="actions">
           <button
             type="button"
-            className="btn small"
+            className="btn small ai-btn"
             disabled={aiBusy || !aiReady()}
             onClick={fillFromAi}
           >
@@ -781,7 +889,7 @@ export function BookFormPage() {
         </label>
       </details>
 
-      <div className="actions">
+      <div className="actions save-bar">
         <button type="submit" className="btn primary">
           {t.common.save}
         </button>
@@ -795,6 +903,7 @@ export function BookFormPage() {
         )}
       </div>
     </form>
+    )}
       {id && live && <QuoteSection bookId={id} />}
       {id && (
         <section>

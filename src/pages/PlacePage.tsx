@@ -27,6 +27,8 @@ export function PlacePage() {
   const bookcases = useLiveQuery(() => repo.listBookcases(), []) ?? []
   const books = useLiveQuery(() => repo.booksIn(placeId), [placeId]) ?? []
   const [editing, setEditing] = useState(false)
+  // โหมดจัดลำดับ: ปุ่มเลื่อนซ้าย/ขวาและย้ายแถวแสดงเฉพาะตอนเปิด รายการปกติจะได้โล่ง (แถวละหนึ่งเล่ม)
+  const [sorting, setSorting] = useState(false)
   const categories = useLiveQuery(() => repo.listCategories(), []) ?? []
   const [picked, setPicked] = useState<Pick3D | null>(null)
 
@@ -57,7 +59,7 @@ export function PlacePage() {
     <>
       <div className="page-head">
         <div>
-          <p className="muted">
+          <p className="muted back-line">
             <Link to="/places">‹ {t.nav.places}</Link>
             {place && ` · ${t.kind[place.kind]}`}
           </p>
@@ -148,11 +150,18 @@ export function PlacePage() {
           {place && (place.kind === 'shelf' || place.kind === 'pile') && books.length > 1 &&
             ` · ${place.kind === 'pile' ? t.place.orderPile : t.place.orderShelf}`}
         </p>
-        {place && (
-          <Link to={`/add?place=${place.id}`} className="btn primary">
-            {t.place.addHere}
-          </Link>
-        )}
+        <span className="actions">
+          {place && (place.kind === 'shelf' || place.kind === 'pile' || twoRows) && books.length > 1 && (
+            <button className={`btn${sorting ? ' on' : ''}`} aria-pressed={sorting} onClick={() => setSorting((v) => !v)}>
+              {sorting ? t.place.sortDone : t.place.sort}
+            </button>
+          )}
+          {place && (
+            <Link to={`/add?place=${place.id}`} className="btn primary">
+              {t.place.addHere}
+            </Link>
+          )}
+        </span>
       </div>
 
       {books.length === 0 ? (
@@ -176,7 +185,7 @@ export function PlacePage() {
                       book={b}
                       actions={
                         <span className="reorder">
-                          {place && (place.kind === 'shelf' || place.kind === 'pile') && (
+                          {sorting && place && (place.kind === 'shelf' || place.kind === 'pile') && (
                             <>
                               <button
                                 className="btn small"
@@ -196,7 +205,7 @@ export function PlacePage() {
                               </button>
                             </>
                           )}
-                          {twoRows && (
+                          {sorting && twoRows && (
                             <button
                               className="btn small"
                               aria-label={`${g.row === 0 ? t.shelf.toBack : t.shelf.toFront} ${b.title}`}
