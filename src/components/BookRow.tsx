@@ -46,7 +46,7 @@ export const BookRow = memo(function BookRow({
   const names = useCategoryNames()
   const categoryName = category ?? ((book.categoryId && names.get(book.categoryId)) || '')
   const facts = detail
-    ? [languageName(languageOf(book)), book.translator && t.book.translatedBy(book.translator), book.publisher, book.year, book.pages ? t.common.pages(book.pages) : ''].filter(Boolean).join(' · ')
+    ? [book.translator && t.book.translatedBy(book.translator), book.publisher, book.year, book.pages ? t.common.pages(book.pages) : ''].filter(Boolean).join(' · ')
     : ''
   const blurb = detail ? book.blurb || book.synopsis : ''
   const pin = (
@@ -56,7 +56,8 @@ export const BookRow = memo(function BookRow({
     </svg>
   )
   // ที่เก็บและหมวดอยู่บรรทัดเดียวกัน: ที่เก็บมีหมุด หมวดเป็นป้ายสี
-  const where = (place || categoryName) && (
+  const lang = languageName(languageOf(book))
+  const where = (place || categoryName || lang) && (
     <span className="row-tags">
       {place && (
         <span className="row-place">
@@ -69,6 +70,8 @@ export const BookRow = memo(function BookRow({
           {categoryName}
         </span>
       )}
+      {/* ภาษา: ป้ายขอบเส้น แยกจากป้ายหมวดที่มีสีพื้น */}
+      {lang && <span className={`lang-chip lang-${languageOf(book)}`}>{lang}</span>}
     </span>
   )
   const more = detail && (

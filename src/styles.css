@@ -3656,3 +3656,19 @@ p.start-head {
   gap: 2px;
   min-width: 0;
 }
+
+/* ป้ายภาษาในแถวหนังสือ: ขอบเส้น ไม่มีสีพื้น เด่นน้อยกว่าป้ายหมวด ภาษาที่ไม่ใช่ไทยเข้มขึ้นให้สะดุดตา */
+.lang-chip {
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.76rem;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.lang-chip:not(.lang-th) {
+  border-color: var(--muted);
+  color: var(--text);
+  font-weight: 600;
+}
