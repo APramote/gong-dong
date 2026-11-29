@@ -65,7 +65,17 @@ export interface Book extends SyncFields {
   boughtAt: string
   boughtFrom: string
   signed: boolean
+  /** ภาษาของเล่มนี้ (รหัส เช่น th en ja ดู lib/language) — '' คือยังไม่ระบุ แอปเดาจากชื่อเรื่อง */
+  language: string
+  /** ผู้แปล (หนังสือแปล) */
+  translator: string
+  /** ชื่อต้นฉบับ (หนังสือแปล) */
+  originalTitle: string
+  /** รูปแบบ: ปกแข็ง ปกอ่อน — '' คือไม่ระบุ */
+  format: BookFormat
 }
+
+export type BookFormat = '' | 'hardcover' | 'paperback'
 
 /** หนังสือที่อยากได้ (ยังไม่มีในคลัง) */
 export interface Wish extends SyncFields {

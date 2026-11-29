@@ -1,3 +1,4 @@
+import { normalizeLanguage } from './language'
 import type { GongDongDB } from '../db/db'
 import type { Cover, SyncFields } from '../db/types'
 
@@ -19,7 +20,7 @@ type CoverMeta = Pick<Cover, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'>
  * รุ่น 2 เพิ่มฟิลด์ใหม่ (คะแนน ความกว้างชั้น แถวหน้า/หลัง) · รุ่น 3 เพิ่มป้าย AI ของหนังสือและการยืนยันว่าวางพอของตู้: แอปรุ่นเก่าที่ไม่รู้จักฟิลด์เหล่านี้จะอ่านไฟล์รุ่น 2 ไม่ได้
  * และหยุดซิงก์จนกว่าจะอัปเดต ดีกว่าปล่อยให้เขียนทับไฟล์กลางด้วยข้อมูลที่ฟิลด์ใหม่หายไป
  */
-export const SNAPSHOT_VERSION = 3
+export const SNAPSHOT_VERSION = 4
 
 export interface Snapshot {
   version: number
@@ -111,6 +112,10 @@ const CLEAN: Record<TableName, (r: Record<string, unknown>) => Record<string, un
     boughtAt: str(r.boughtAt),
     boughtFrom: str(r.boughtFrom),
     signed: r.signed === true,
+    language: normalizeLanguage(r.language),
+    translator: str(r.translator),
+    originalTitle: str(r.originalTitle),
+    format: oneOf(r.format, ['', 'hardcover', 'paperback'] as const, ''),
   }),
   bookcases: (r) => ({
     name: str(r.name),

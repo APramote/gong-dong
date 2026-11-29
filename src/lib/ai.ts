@@ -35,6 +35,8 @@ export async function enrich(book: {
   authors: string
   publisher: string
   isbn: string
+  originalTitle?: string
+  translator?: string
 }): Promise<Enrichment> {
   const s = active()
   return s.provider === 'claude'

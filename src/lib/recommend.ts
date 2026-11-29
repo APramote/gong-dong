@@ -1,3 +1,4 @@
+import { languageOf } from './language'
 import type { Book, ReadingSession } from '../db/types'
 
 /** เล่มที่ AI แนะนำ พร้อมเหตุผลชวนอ่าน */
@@ -53,6 +54,7 @@ export function buildRecommendPrompt(
       q(b.title, 100),
       q(b.authors, 50),
       q(categoryName(b), 30),
+      languageOf(b) || 'language unknown',
       b.pages ? `${b.pages} pages` : 'pages unknown',
       `${Math.max(0, Math.round((now - b.createdAt) / day))} days on the pile`,
       b.rating && b.rating > 0 ? `${b.rating} stars from the reader` : b.rating && b.rating < 0 ? `${-b.rating} eggplants (the reader is lukewarm about it)` : '-',
@@ -62,7 +64,7 @@ export function buildRecommendPrompt(
   })
 
   // ประวัติ: เล่มที่อ่านจบล่าสุด เล่มที่ชอบ เล่มที่ไม่ชอบหรือเลิกอ่าน
-  const line = (b: Book) => `${q(b.title, 80)} (${categoryName(b) ? q(categoryName(b), 30) : 'no category'}${b.pages ? `, ${b.pages} pages` : ''}${b.rating ? `, rating ${b.rating}` : ''})`
+  const line = (b: Book) => `${q(b.title, 80)} (${languageOf(b) || '?'}, ${categoryName(b) ? q(categoryName(b), 30) : 'no category'}${b.pages ? `, ${b.pages} pages` : ''}${b.rating ? `, rating ${b.rating}` : ''})`
   const done = books.filter((b) => b.status === 'done').sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0))
   const liked = books.filter((b) => (b.rating ?? 0) >= 4)
   const disliked = books.filter((b) => (b.rating ?? 0) <= -3 || b.status === 'dropped')
@@ -90,10 +92,10 @@ export function buildRecommendPrompt(
     `Loved (4-5 stars): ${liked.slice(0, 10).map(line).join('; ') || '(none rated)'}.\n` +
     `Disliked or abandoned: ${disliked.slice(0, 8).map(line).join('; ') || '(none)'}.\n` +
     `${stats}\n\n` +
-    'Unread books to choose from (code | title | authors | category | length | time on the pile | reader rating | tags | about):\n' +
+    'Unread books to choose from (code | title | authors | category | language | length | time on the pile | reader rating | tags | about):\n' +
     lines.join('\n') +
     '\n\nChoose exactly 3 different books (fewer only if fewer are listed) that this reader is most likely to enjoy and actually finish now. ' +
-    'Weigh: similarity to what they finished and loved; distance from what they disliked; a length that fits how much they read per day; ' +
+    'Weigh: the languages they actually finish books in (language codes are shown); similarity to what they finished and loved; distance from what they disliked; a length that fits how much they read per day; ' +
     'and give some credit to books that have waited long. Make the three picks varied (not three of the same kind).\n' +
     'For each pick write "reason": 1-2 short sentences in simple, cheerful, persuasive Thai that make the reader want to open the book today. ' +
     'Be specific: say what the book offers and connect it to their history when you can (for example a book they finished or their reading pace). ' +

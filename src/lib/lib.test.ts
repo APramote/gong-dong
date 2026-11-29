@@ -831,3 +831,19 @@ test('ผลค้นข้อมูลจาก AI: แยกคำโปรย
     expect(readRecommend(null, input)).toEqual([])
   })
 }
+
+test('ภาษา: เดาจากตัวอักษรในชื่อเรื่อง และทำรหัสจาก AI ให้อยู่ในรายการ', async () => {
+  const { guessLanguage, normalizeLanguage, languageOf } = await import('./language')
+  expect(guessLanguage('ข้างหลังภาพ')).toBe('th')
+  expect(guessLanguage('21 Lessons for the 21st Century 21 บทเรียน')).toBe('th')
+  expect(guessLanguage('Sapiens')).toBe('en')
+  expect(guessLanguage('ノルウェイの森')).toBe('ja')
+  expect(guessLanguage('三國演義')).toBe('zh')
+  expect(guessLanguage('채식주의자')).toBe('ko')
+  expect(guessLanguage('1984')).toBe('')
+  expect(normalizeLanguage('EN-US')).toBe('en')
+  expect(normalizeLanguage('es')).toBe('other')
+  expect(normalizeLanguage('')).toBe('')
+  expect(languageOf({ language: 'ja', title: 'Sapiens' })).toBe('ja')
+  expect(languageOf({ language: '', title: 'Sapiens' })).toBe('en')
+})

@@ -26,6 +26,10 @@ export type BookInput = Omit<Book, keyof SyncFields | SystemFields>
 
 /** ข้อมูลหนังสือที่หามาได้ (จาก AI ค้นเว็บ) */
 export interface BookInfo {
+  /** รหัสภาษา (ทำให้อยู่ในรายการแล้ว) */
+  language?: string
+  translator?: string
+  originalTitle?: string
   authors?: string
   publisher?: string
   year?: string
@@ -88,6 +92,10 @@ export const emptyBook: BookInput = {
   boughtAt: '',
   boughtFrom: '',
   signed: false,
+  language: '',
+  translator: '',
+  originalTitle: '',
+  format: '',
 }
 
 /** ชื่อหมวดแบบเรียบร้อย: ตัดช่องว่างหัวท้ายและช่องว่างซ้ำ */
@@ -638,7 +646,7 @@ export function createRepo(db: GongDongDB = defaultDb) {
         const b = await db.books.get(id)
         if (!b || b.deletedAt !== null) return 0
         const patch: Partial<Book> = {}
-        for (const k of ['authors', 'publisher', 'year', 'isbn', 'synopsis', 'blurb', 'reviewSummary'] as const) {
+        for (const k of ['authors', 'publisher', 'year', 'isbn', 'synopsis', 'blurb', 'reviewSummary', 'translator', 'originalTitle', 'language'] as const) {
           const v = (info[k] ?? '').trim()
           if (!b[k] && v) patch[k] = v
         }
@@ -785,8 +793,9 @@ export function createRepo(db: GongDongDB = defaultDb) {
           const o = id === keepId ? undefined : await db.books.get(id)
           if (!o || o.deletedAt !== null) continue
           // ช่องที่เล่มที่เก็บยังว่าง เติมจากเล่มที่ลบ (ป้าย AI ของคำโปรย แท็ก และปก ตามเนื้อหามาด้วย)
-          for (const k of ['authors', 'publisher', 'year', 'isbn', 'synopsis', 'reviewSummary', 'note', 'spineColor', 'edition', 'condition', 'boughtAt', 'boughtFrom'] as const)
+          for (const k of ['authors', 'publisher', 'year', 'isbn', 'synopsis', 'reviewSummary', 'note', 'spineColor', 'edition', 'condition', 'boughtAt', 'boughtFrom', 'language', 'translator', 'originalTitle'] as const)
             if (!cur[k] && o[k]) cur[k] = o[k]
+          if (!cur.format && o.format) cur.format = o.format
           for (const k of ['pages', 'categoryId', 'rating', 'price'] as const) if (!cur[k] && o[k]) (cur[k] as unknown) = o[k]
           if (!cur.signed && o.signed) cur.signed = true
           if (!cur.blurb && o.blurb) {

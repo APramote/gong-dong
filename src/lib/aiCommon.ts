@@ -1,3 +1,4 @@
+import { normalizeLanguage } from './language'
 /** ส่วนที่ใช้ร่วมกันระหว่างผู้ให้บริการ AI (Gemini / Claude) */
 
 export type AiErrorKind = 'off' | 'no-key' | 'bad-key' | 'quota' | 'credit' | 'refusal' | 'network' | 'other'
@@ -51,6 +52,10 @@ export interface Enrichment {
   tags: string[]
   /** สีปก (#rrggbb): สีหลักของปกจริงถ้ารู้ ไม่รู้ก็เป็นสีที่เข้ากับหนังสือ — '' = ไม่ได้ให้มา */
   coverColor: string
+  /** ภาษาของฉบับนี้ (รหัสในรายการของแอป) ผู้แปล และชื่อต้นฉบับ (หนังสือแปล) */
+  language: string
+  translator: string
+  originalTitle: string
 }
 
 const RECOGNIZE = {
@@ -97,10 +102,14 @@ export function enrichPrompt(book: {
   authors: string
   publisher: string
   isbn: string
+  originalTitle?: string
+  translator?: string
 }): string {
   const known = [
     `title: ${book.title}`,
+    book.originalTitle && `original title: ${book.originalTitle}`,
     book.authors && `author: ${book.authors}`,
+    book.translator && `translator: ${book.translator}`,
     book.publisher && `publisher: ${book.publisher}`,
     book.isbn && `ISBN: ${book.isbn}`,
   ]
@@ -112,6 +121,9 @@ export function enrichPrompt(book: {
     '\n\nReply with only one JSON object, no other text, with these keys:\n' +
     '"found" (boolean: false if you cannot confidently identify this exact book),\n' +
     '"authors", "publisher", "year" (4 digits), "pages" (number or null), "isbn", "category",\n' +
+    '"language" (ISO 639-1 code of the language this edition is written in, e.g. "th", "en", "ja"),\n' +
+    '"translator" (the translator of this edition if it is a translation, otherwise ""),\n' +
+    '"originalTitle" (the title in the original language if this edition is a translation, otherwise ""),\n' +
     '"synopsis" (what the book is about, 2-4 sentences, written in Thai),\n' +
     '"blurb" (the publisher\'s back-cover or marketing blurb, quoted in its original language, max 3 sentences; ' +
     'if you cannot find a real one, write a short inviting blurb of 1-2 sentences in Thai based only on the synopsis),\n' +
@@ -175,6 +187,9 @@ export function parseEnrichmentText(
       ? [...new Set((raw.tags as unknown[]).map((x) => clean(x).replace(/^#/, '').slice(0, 30)).filter(Boolean))].slice(0, 5)
       : [],
     coverColor: /^#[0-9a-f]{6}$/i.test(str(raw?.coverColor)) ? str(raw?.coverColor).toLowerCase() : '',
+    language: normalizeLanguage(raw?.language),
+    translator: clean(raw?.translator),
+    originalTitle: clean(raw?.originalTitle),
   }
 }
 

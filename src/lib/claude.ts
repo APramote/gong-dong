@@ -113,7 +113,7 @@ export async function recognizeBooksClaude(
 export async function enrichBookClaude(
   key: string,
   model: string,
-  book: { title: string; authors: string; publisher: string; isbn: string },
+  book: { title: string; authors: string; publisher: string; isbn: string; originalTitle?: string; translator?: string },
 ): Promise<Enrichment> {
   // Haiku ใช้เครื่องมือค้นเว็บรุ่นพื้นฐาน รุ่นอื่นใช้รุ่นที่กรองผลค้นได้เอง
   const webSearch = isHaiku(model)

@@ -6,6 +6,7 @@ import { CoverThumb } from './Cover'
 import { ratingText } from './Rating'
 import { AiBadge } from './AiBadge'
 import { useCategoryNames } from '../lib/categoryNames'
+import { languageName, languageOf } from '../lib/language'
 
 /** สีประจำหมวด: คิดจากชื่อ หมวดเดียวกันได้สีเดียวกันเสมอ (ค่าสี 0-359) */
 export function categoryHue(name: string): number {
@@ -44,7 +45,9 @@ export const BookRow = memo(function BookRow({
   // ไม่ได้ส่งชื่อหมวดมา: หาจากหมวดของหนังสือเอง ทุกรายการจึงมีป้ายหมวดเหมือนกัน
   const names = useCategoryNames()
   const categoryName = category ?? ((book.categoryId && names.get(book.categoryId)) || '')
-  const facts = detail ? [book.publisher, book.year, book.pages ? t.common.pages(book.pages) : ''].filter(Boolean).join(' · ') : ''
+  const facts = detail
+    ? [languageName(languageOf(book)), book.translator && t.book.translatedBy(book.translator), book.publisher, book.year, book.pages ? t.common.pages(book.pages) : ''].filter(Boolean).join(' · ')
+    : ''
   const blurb = detail ? book.blurb || book.synopsis : ''
   const pin = (
     <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">

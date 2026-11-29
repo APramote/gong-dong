@@ -142,7 +142,7 @@ export function parseBooks(data: any): RecognizedBook[] {
 export async function enrichBook(
   key: string,
   model: string,
-  book: { title: string; authors: string; publisher: string; isbn: string },
+  book: { title: string; authors: string; publisher: string; isbn: string; originalTitle?: string; translator?: string },
 ): Promise<Enrichment> {
   const prompt = enrichPrompt(book)
   const data = await call(`models/${model}:generateContent`, key, {

@@ -11,6 +11,7 @@ import { aiOn } from '../lib/ai'
 import { guessVolumes } from '../lib/series'
 import { BulkInfo } from '../components/BulkInfo'
 import { t } from '../th'
+import { LANGUAGES, languageOf } from '../lib/language'
 import { showToast, undoMoves } from '../components/Toast'
 import { duplicateGroups, loadIgnored } from '../lib/duplicates'
 
@@ -35,6 +36,7 @@ function saved(): {
   status?: ReadingStatus
   placeId?: string
   rating?: string
+  lang?: string
 } {
   try {
     const o = JSON.parse(sessionStorage.getItem(FILTER_KEY) ?? '{}') as Record<string, unknown>
@@ -43,6 +45,7 @@ function saved(): {
       status: STATUSES.includes(o.status as string) ? (o.status as ReadingStatus) : undefined,
       placeId: typeof o.placeId === 'string' ? o.placeId : undefined,
       rating: typeof o.rating === 'string' && o.rating in RATING_FILTERS ? o.rating : undefined,
+      lang: typeof o.lang === 'string' ? o.lang : undefined,
     }
   } catch {
     return {}
@@ -75,13 +78,15 @@ export function LibraryPage() {
   const [status, setStatus] = useState<ReadingStatus | ''>(() => saved().status ?? '')
   const [placeId, setPlaceId] = useState(() => saved().placeId ?? '')
   const [rating, setRating] = useState(() => saved().rating ?? '')
+  // ตัวกรองภาษา: ใช้ภาษาที่ระบุไว้ หรือที่เดาจากชื่อเรื่อง ('none' = ระบุไม่ได้)
+  const [lang, setLang] = useState(() => saved().lang ?? '')
   useEffect(() => {
     try {
-      sessionStorage.setItem(FILTER_KEY, JSON.stringify({ query, status, placeId, rating }))
+      sessionStorage.setItem(FILTER_KEY, JSON.stringify({ query, status, placeId, rating, lang }))
     } catch {
       // จำไม่ได้ก็ใช้ได้ตามปกติ
     }
-  }, [query, status, placeId, rating])
+  }, [query, status, placeId, rating, lang])
   // ที่เก็บที่จำไว้ถูกลบไปแล้ว: กลับเป็นทุกที่เก็บ
   const placeKnown =
     !placeId ||
@@ -170,6 +175,7 @@ export function LibraryPage() {
       .filter((b) => (!categoryId ? true : categoryId === NO_CATEGORY ? !b.categoryId : b.categoryId === categoryId))
       .filter((b) => !status || b.status === status)
       .filter((b) => RATING_FILTERS[rating]?.(b.rating ?? 0) ?? true)
+      .filter((b) => !lang || (lang === 'none' ? !languageOf(b) : languageOf(b) === lang))
       .filter((b) =>
         !placeId
           ? true
@@ -182,16 +188,25 @@ export function LibraryPage() {
       .filter(
         (b) =>
           !q ||
-          [b.title, b.authors, b.publisher, (b.categoryId && catName.get(b.categoryId)) || '', b.isbn, ...b.tags]
+          [b.title, b.authors, b.publisher, b.translator, b.originalTitle, (b.categoryId && catName.get(b.categoryId)) || '', b.isbn, ...b.tags]
             .join(' ')
             .toLowerCase()
             .includes(q),
       )
       .sort((a, b) => a.title.localeCompare(b.title, 'th'))
-  }, [books, deferredQuery, status, placeId, categoryId, catName, rating])
+  }, [books, deferredQuery, status, placeId, categoryId, catName, rating, lang])
+  // ภาษาที่มีในคลัง พร้อมจำนวนเล่ม (ตัวเลือกของตัวกรองภาษา)
+  const langCounts = useMemo(() => {
+    const out = new Map<string, number>()
+    for (const b of books ?? []) {
+      const k = languageOf(b) || 'none'
+      out.set(k, (out.get(k) ?? 0) + 1)
+    }
+    return out
+  }, [books])
 
   // เปลี่ยนเงื่อนไขค้นหาแล้วเริ่มแสดงหน้าแรกใหม่
-  useEffect(() => setLimit(PAGE), [deferredQuery, status, placeId, categoryId, rating])
+  useEffect(() => setLimit(PAGE), [deferredQuery, status, placeId, categoryId, rating, lang])
 
   const [toolsOpen, setToolsOpen] = useState(() => {
     try {
@@ -270,7 +285,7 @@ export function LibraryPage() {
       setApplying(false)
     }
   }
-  const filtering = Boolean(deferredQuery.trim() || status || placeId || categoryId || rating)
+  const filtering = Boolean(deferredQuery.trim() || status || placeId || categoryId || rating || lang)
 
   return (
     <>
@@ -430,6 +445,15 @@ export function LibraryPage() {
             </option>
           ))}
         </select>
+        <select aria-label={t.book.language} value={lang} onChange={(e) => setLang(e.target.value)}>
+          <option value="">{t.library.allLanguages}</option>
+          {LANGUAGES.filter(([code]) => langCounts.get(code) || code === lang).map(([code, name]) => (
+            <option key={code} value={code}>
+              {name} ({langCounts.get(code) ?? 0})
+            </option>
+          ))}
+          {(langCounts.get('none') || lang === 'none') && <option value="none">{t.library.noLanguage} ({langCounts.get('none') ?? 0})</option>}
+        </select>
       </div>
 
       {/* กรองหรือค้นอยู่: บอกจำนวนเล่มที่ตรง และล้างตัวกรองได้ในปุ่มเดียว */}
@@ -445,6 +469,7 @@ export function LibraryPage() {
                   setStatus('')
                   setPlaceId('')
                   setRating('')
+                  setLang('')
                   setCategoryId('')
                 }}
               >

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { categoryHue } from '../components/BookRow'
+import { guessLanguage, LANGUAGES, languageName, languageOf } from '../lib/language'
 import { useBlocker, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { emptyBook, repo, type BookInput } from '../db/repo'
-import type { ReadingStatus } from '../db/types'
+import type { ReadingStatus, BookFormat } from '../db/types'
 import { useBlobUrl } from '../components/Cover'
 import { PlaceSelect } from '../components/PlaceSelect'
 import { CategorySelect } from '../components/CategorySelect'
@@ -224,6 +225,7 @@ export function BookFormPage() {
     const input: BookInput = {
       ...form,
       title,
+      language: form.language || guessLanguage(title),
       tags: tagsText
         .split(',')
         .map((s) => s.trim())
@@ -403,7 +405,12 @@ export function BookFormPage() {
   const viewPlace = live?.placeId ? places.find((p) => p.id === live.placeId) : undefined
   const viewCategory = (live?.categoryId && allCategories.find((c) => c.id === live.categoryId)?.name) || ''
   const viewSeries = (live?.seriesId && allSeries.find((x) => x.id === live.seriesId)?.name) || ''
-  const viewFacts = live ? [live.publisher, live.year, live.pages ? t.common.pages(live.pages) : '', live.isbn ? `ISBN ${live.isbn}` : ''].filter(Boolean).join(' · ') : ''
+  const viewFacts = live
+    ? [languageName(languageOf(live)), live.format ? t.book.formats[live.format] : '', live.publisher, live.year, live.pages ? t.common.pages(live.pages) : '', live.isbn ? `ISBN ${live.isbn}` : '']
+        .filter(Boolean)
+        .join(' · ')
+    : ''
+  const viewTranslation = live ? [live.translator && t.book.translatedBy(live.translator), live.originalTitle && t.book.originalOf(live.originalTitle)].filter(Boolean).join(' · ') : ''
   const viewCollector = live
     ? [live.edition, live.condition, live.price !== null && live.price !== undefined ? t.dash.baht(live.price) : '', live.boughtAt, live.boughtFrom, live.signed ? t.book.signed : ''].filter(Boolean).join(' · ')
     : ''
@@ -440,6 +447,7 @@ export function BookFormPage() {
             <div className="book-view-main">
               <h1>{live.title}</h1>
               {live.authors && <p className="book-view-authors">{live.authors}</p>}
+              {viewTranslation && <p className="muted book-view-facts">{viewTranslation}</p>}
               <p className="row-place">
                 <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
                   <path d="M12 21s-6.5-6.1-6.5-11A6.5 6.5 0 0 1 12 3.5 6.5 6.5 0 0 1 18.5 10c0 4.9-6.5 11-6.5 11z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
@@ -739,6 +747,49 @@ export function BookFormPage() {
       <div className="cols">
         {text('publisher')}
         {text('year')}
+      </div>
+      <div className="cols">
+        <div className="field-with-hint">
+        <label>
+          {t.book.language}
+          <select
+            value={form.language || guessLanguage(form.title)}
+            aria-describedby={!form.language && guessLanguage(form.title) ? 'language-hint' : undefined}
+            onChange={(e) => set('language', e.target.value)}
+          >
+            <option value="">{t.book.languageNone}</option>
+            {LANGUAGES.map(([code, name]) => (
+              <option key={code} value={code}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {/* คำบอกว่าเดาให้ อยู่นอกป้ายของช่อง (ไม่ปนเป็นชื่อของช่องสำหรับโปรแกรมอ่านหน้าจอ) */}
+        {!form.language && guessLanguage(form.title) && (
+          <span id="language-hint" className="muted field-hint">
+            {t.book.languageGuess}
+          </span>
+        )}
+        </div>
+        <label>
+          {t.book.format}
+          <select value={form.format} onChange={(e) => set('format', e.target.value as BookFormat)}>
+            <option value="">{t.book.formatNone}</option>
+            <option value="paperback">{t.book.formats.paperback}</option>
+            <option value="hardcover">{t.book.formats.hardcover}</option>
+          </select>
+        </label>
+      </div>
+      <div className="cols">
+        <label>
+          {t.book.translator}
+          <input value={form.translator} onChange={(e) => set('translator', e.target.value)} />
+        </label>
+        <label>
+          {t.book.originalTitle}
+          <input value={form.originalTitle} onChange={(e) => set('originalTitle', e.target.value)} />
+        </label>
       </div>
       <div className="cols">
         <label>
