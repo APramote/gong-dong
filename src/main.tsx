@@ -30,6 +30,7 @@ const CheckPage = page(() => import('./pages/CheckPage'), 'CheckPage')
 const DuplicatesPage = page(() => import('./pages/DuplicatesPage'), 'DuplicatesPage')
 const MisplacedPage = page(() => import('./pages/MisplacedPage'), 'MisplacedPage')
 const TidyPage = page(() => import('./pages/TidyPage'), 'TidyPage')
+const BoxingPage = page(() => import('./pages/BoxingPage'), 'BoxingPage')
 const WishlistPage = page(() => import('./pages/WishlistPage'), 'WishlistPage')
 const SeriesListPage = page(() => import('./pages/SeriesPage'), 'SeriesListPage')
 const SeriesPage = page(() => import('./pages/SeriesPage'), 'SeriesPage')
@@ -89,7 +90,7 @@ const ICONS = {
 /** หน้าย่อยแต่ละหน้าอยู่ใต้แท็บไหน ใช้ไฮไลต์แท็บและทำลิงก์ย้อนกลับ */
 const GROUPS: { root: string; label: string; paths: string[] }[] = [
   { root: '/reading', label: t.nav.reading, paths: ['/reading'] },
-  { root: '/places', label: t.nav.places, paths: ['/places', '/place', '/view', '/labels', '/organize', '/scan', '/misplaced', '/tidy'] },
+  { root: '/places', label: t.nav.places, paths: ['/places', '/place', '/view', '/labels', '/organize', '/scan', '/misplaced', '/tidy', '/boxing'] },
   { root: '/stats', label: t.nav.stats, paths: ['/stats', '/year'] },
   { root: '/', label: t.nav.library, paths: ['/add', '/book', '/check', '/duplicates', '/wishlist', '/series', '/quotes', '/random', '/categories'] },
 ]
@@ -110,7 +111,7 @@ function Layout() {
   const query = new URLSearchParams(search)
   const fromCategories = pathname === '/organize' && query.get('do') === 'categories' && query.get('from') !== 'tidy'
   const navigate = useNavigate()
-  const tidyChild = !fromCategories && (pathname === '/organize' || pathname === '/misplaced')
+  const tidyChild = !fromCategories && (pathname === '/organize' || pathname === '/misplaced' || pathname === '/boxing')
   const group = pathname === '/' || fromCategories ? GROUPS[3] : GROUPS.find((g) => g.paths.some((p) => under(pathname, p)))
   const isRoot = pathname === '/' || GROUPS.some((g) => g.root === pathname)
   const tab = (to: string, label: string, icon: string) => (
@@ -208,6 +209,7 @@ const router = createHashRouter([
       { path: 'duplicates', element: <DuplicatesPage /> },
       { path: 'misplaced', element: <MisplacedPage /> },
       { path: 'tidy', element: <TidyPage /> },
+      { path: 'boxing', element: <BoxingPage /> },
       { path: 'wishlist', element: <WishlistPage /> },
       { path: 'series', element: <SeriesListPage /> },
       { path: 'series/:id', element: <SeriesPage /> },

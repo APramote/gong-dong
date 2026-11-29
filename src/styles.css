@@ -3625,3 +3625,13 @@ p.start-head {
     grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
   }
 }
+
+/* แถบคำสั่งของหน้าแนะนำเก็บลงกล่อง */
+.boxing-apply {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.boxing-apply .inline-label select {
+  max-width: 220px;
+}
