@@ -36,3 +36,22 @@ export function UpdateBanner() {
     </div>
   )
 }
+
+/**
+ * อัปเดตเป็นรุ่นล่าสุดตอนนี้ (จากหน้าตั้งค่า): ให้ service worker ตรวจหารุ่นใหม่ รอจนพร้อมแล้วสลับและโหลดหน้าใหม่
+ * ถ้าไม่มี service worker หรือรอแล้วไม่พร้อม โหลดหน้าใหม่ตรง ๆ
+ */
+export async function updateNow(): Promise<void> {
+  if (pending) return update?.(true)
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration()
+    await reg?.update()
+    for (let i = 0; i < 30; i++) {
+      if (pending) return update?.(true)
+      await new Promise((z) => setTimeout(z, 500))
+    }
+  } catch {
+    // ตรวจไม่ได้: โหลดหน้าใหม่แทน
+  }
+  location.reload()
+}

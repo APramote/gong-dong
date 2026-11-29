@@ -6,6 +6,7 @@ import { CLAUDE_MODELS } from '../lib/claudeModels'
 import { pickDefaultModel } from '../lib/gemini'
 import { loadSettings, saveSettings, type Provider, type Settings } from '../lib/settings'
 import { t } from '../th'
+import { VersionCard } from '../components/VersionCard'
 import { SyncCard } from '../components/SyncCard'
 import { WipeCard } from '../components/WipeCard'
 
@@ -216,6 +217,7 @@ export function SettingsPage() {
       </div>
       </>
       )}
+      <VersionCard />
       <WipeCard />
     </div>
   )

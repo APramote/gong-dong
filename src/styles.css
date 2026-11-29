@@ -3635,3 +3635,12 @@ p.start-head {
 .boxing-apply .inline-label select {
   max-width: 220px;
 }
+
+/* ---------- รุ่นของแอปในหน้าตั้งค่า ---------- */
+.version-card p {
+  margin: 4px 0;
+}
+.version-new {
+  color: var(--accent);
+  font-weight: 600;
+}
