@@ -37,6 +37,7 @@ function saved(): {
   placeId?: string
   rating?: string
   lang?: string
+  tags?: string[]
 } {
   try {
     const o = JSON.parse(sessionStorage.getItem(FILTER_KEY) ?? '{}') as Record<string, unknown>
@@ -46,6 +47,7 @@ function saved(): {
       placeId: typeof o.placeId === 'string' ? o.placeId : undefined,
       rating: typeof o.rating === 'string' && o.rating in RATING_FILTERS ? o.rating : undefined,
       lang: typeof o.lang === 'string' ? o.lang : undefined,
+      tags: Array.isArray(o.tags) ? o.tags.filter((x): x is string => typeof x === 'string') : undefined,
     }
   } catch {
     return {}
@@ -80,13 +82,15 @@ export function LibraryPage() {
   const [rating, setRating] = useState(() => saved().rating ?? '')
   // ตัวกรองภาษา: ใช้ภาษาที่ระบุไว้ หรือที่เดาจากชื่อเรื่อง ('none' = ระบุไม่ได้)
   const [lang, setLang] = useState(() => saved().lang ?? '')
+  // ตัวกรองแท็ก: เลือกได้หลายแท็ก หนังสือต้องมีครบทุกแท็กที่เลือก
+  const [tags, setTags] = useState<string[]>(() => saved().tags ?? [])
   useEffect(() => {
     try {
-      sessionStorage.setItem(FILTER_KEY, JSON.stringify({ query, status, placeId, rating, lang }))
+      sessionStorage.setItem(FILTER_KEY, JSON.stringify({ query, status, placeId, rating, lang, tags }))
     } catch {
       // จำไม่ได้ก็ใช้ได้ตามปกติ
     }
-  }, [query, status, placeId, rating, lang])
+  }, [query, status, placeId, rating, lang, tags])
   // ที่เก็บที่จำไว้ถูกลบไปแล้ว: กลับเป็นทุกที่เก็บ
   const placeKnown =
     !placeId ||
@@ -176,6 +180,7 @@ export function LibraryPage() {
       .filter((b) => !status || b.status === status)
       .filter((b) => RATING_FILTERS[rating]?.(b.rating ?? 0) ?? true)
       .filter((b) => !lang || (lang === 'none' ? !languageOf(b) : languageOf(b) === lang))
+      .filter((b) => tags.every((x) => b.tags.some((y) => y.toLowerCase() === x.toLowerCase())))
       .filter((b) =>
         !placeId
           ? true
@@ -194,7 +199,19 @@ export function LibraryPage() {
             .includes(q),
       )
       .sort((a, b) => a.title.localeCompare(b.title, 'th'))
-  }, [books, deferredQuery, status, placeId, categoryId, catName, rating, lang])
+  }, [books, deferredQuery, status, placeId, categoryId, catName, rating, lang, tags])
+  // แท็กทั้งหมดในคลัง พร้อมจำนวนเล่ม (ไม่สนตัวพิมพ์ ใช้ตัวสะกดที่พบบ่อยที่สุด) เรียงจากใช้มากไปน้อย
+  const tagCounts = useMemo(() => {
+    const out = new Map<string, { name: string; n: number }>()
+    for (const b of books ?? [])
+      for (const x of new Set(b.tags.map((y) => y.trim()).filter(Boolean))) {
+        const k = x.toLowerCase()
+        const cur = out.get(k)
+        if (cur) cur.n++
+        else out.set(k, { name: x, n: 1 })
+      }
+    return [...out.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, 'th'))
+  }, [books])
   // ภาษาที่มีในคลัง พร้อมจำนวนเล่ม (ตัวเลือกของตัวกรองภาษา)
   const langCounts = useMemo(() => {
     const out = new Map<string, number>()
@@ -206,7 +223,7 @@ export function LibraryPage() {
   }, [books])
 
   // เปลี่ยนเงื่อนไขค้นหาแล้วเริ่มแสดงหน้าแรกใหม่
-  useEffect(() => setLimit(PAGE), [deferredQuery, status, placeId, categoryId, rating, lang])
+  useEffect(() => setLimit(PAGE), [deferredQuery, status, placeId, categoryId, rating, lang, tags])
 
   const [toolsOpen, setToolsOpen] = useState(() => {
     try {
@@ -285,7 +302,7 @@ export function LibraryPage() {
       setApplying(false)
     }
   }
-  const filtering = Boolean(deferredQuery.trim() || status || placeId || categoryId || rating || lang)
+  const filtering = Boolean(deferredQuery.trim() || status || placeId || categoryId || rating || lang || tags.length)
 
   return (
     <>
@@ -454,7 +471,38 @@ export function LibraryPage() {
           ))}
           {(langCounts.get('none') || lang === 'none') && <option value="none">{t.library.noLanguage} ({langCounts.get('none') ?? 0})</option>}
         </select>
+        {tagCounts.length > 0 && (
+          // เลือกแท็กจากรายการเพื่อเพิ่มเป็นเงื่อนไข (เลือกแล้วกลับเป็นช่องว่าง เลือกแท็กถัดไปได้ทันที)
+          <select
+            aria-label={t.library.tagFilter}
+            value=""
+            onChange={(e) => {
+              const v = e.target.value
+              if (v && !tags.some((x) => x.toLowerCase() === v.toLowerCase())) setTags((cur) => [...cur, v])
+            }}
+          >
+            <option value="">{tags.length ? t.library.tagAddMore : t.library.tagAdd}</option>
+            {tagCounts
+              .filter((x) => !tags.some((y) => y.toLowerCase() === x.name.toLowerCase()))
+              .map((x) => (
+                <option key={x.name} value={x.name}>
+                  #{x.name} ({x.n})
+                </option>
+              ))}
+          </select>
+        )}
       </div>
+      {tags.length > 0 && (
+        <p className="tag-filters" aria-label={t.library.tagFilter}>
+          {tags.map((x) => (
+            <button key={x} type="button" className="tag-filter" aria-label={t.library.tagRemove(x)} onClick={() => setTags((cur) => cur.filter((y) => y !== x))}>
+              #{x}
+              <span aria-hidden> ×</span>
+            </button>
+          ))}
+          {tags.length > 1 && <span className="muted">{t.library.tagAll}</span>}
+        </p>
+      )}
 
       {/* กรองหรือค้นอยู่: บอกจำนวนเล่มที่ตรง และล้างตัวกรองได้ในปุ่มเดียว */}
       {(filtering || books.length > 0) && (
@@ -470,6 +518,7 @@ export function LibraryPage() {
                   setPlaceId('')
                   setRating('')
                   setLang('')
+                  setTags([])
                   setCategoryId('')
                 }}
               >

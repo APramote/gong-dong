@@ -43,6 +43,11 @@ export const t = {
 
   library: {
     allLanguages: 'ทุกภาษา',
+    tagFilter: 'กรองด้วยแท็ก',
+    tagAdd: '# ทุกแท็ก',
+    tagAddMore: '# เพิ่มแท็ก',
+    tagRemove: (tag: string) => `ลบแท็ก ${tag} ออกจากตัวกรอง`,
+    tagAll: 'ต้องมีครบทุกแท็กที่เลือก',
     noLanguage: 'ไม่ระบุภาษา',
     addBook: 'เพิ่มหนังสือ',
     search: 'ค้นหาชื่อเรื่อง ผู้แต่ง แท็ก ISBN',
