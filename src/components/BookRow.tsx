@@ -5,6 +5,7 @@ import { t } from '../th'
 import { CoverThumb } from './Cover'
 import { ratingText } from './Rating'
 import { AiBadge } from './AiBadge'
+import { useCategoryNames } from '../lib/categoryNames'
 
 /** สีประจำหมวด: คิดจากชื่อ หมวดเดียวกันได้สีเดียวกันเสมอ (ค่าสี 0-359) */
 export function categoryHue(name: string): number {
@@ -40,6 +41,9 @@ export const BookRow = memo(function BookRow({
   /** เน้นแถวนี้ (เช่น เล่มที่แตะเลือกในภาพ 3D) */
   highlight?: boolean
 }) {
+  // ไม่ได้ส่งชื่อหมวดมา: หาจากหมวดของหนังสือเอง ทุกรายการจึงมีป้ายหมวดเหมือนกัน
+  const names = useCategoryNames()
+  const categoryName = category ?? ((book.categoryId && names.get(book.categoryId)) || '')
   const facts = detail ? [book.publisher, book.year, book.pages ? t.common.pages(book.pages) : ''].filter(Boolean).join(' · ') : ''
   const blurb = detail ? book.blurb || book.synopsis : ''
   const pin = (
@@ -49,7 +53,7 @@ export const BookRow = memo(function BookRow({
     </svg>
   )
   // ที่เก็บและหมวดอยู่บรรทัดเดียวกัน: ที่เก็บมีหมุด หมวดเป็นป้ายสี
-  const where = (place || category) && (
+  const where = (place || categoryName) && (
     <span className="row-tags">
       {place && (
         <span className="row-place">
@@ -57,9 +61,9 @@ export const BookRow = memo(function BookRow({
           {place}
         </span>
       )}
-      {category && (
-        <span className="cat-chip" style={{ '--hue': categoryHue(category) } as CSSProperties}>
-          {category}
+      {categoryName && (
+        <span className="cat-chip" style={{ '--hue': categoryHue(categoryName) } as CSSProperties}>
+          {categoryName}
         </span>
       )}
     </span>
