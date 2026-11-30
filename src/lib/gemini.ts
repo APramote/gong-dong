@@ -272,6 +272,8 @@ export async function generateJson(
   // คำตอบถูกตัดเพราะยาวเกินขีดจำกัดของรุ่น: บอกให้ชัด ไม่ใช่ "อ่านไม่ได้"
   if (data?.candidates?.[0]?.finishReason === 'MAX_TOKENS') throw new AiError('other', 'response too long')
   const text: string = (data?.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? '').join('')
+  // ไม่มีคำตอบเลย (ถูกกันด้วยตัวกรองเนื้อหา): ไม่ใช่คำตอบยาวเกิน
+  if (!text.trim()) throw new AiError('refusal', String(data?.promptFeedback?.blockReason ?? data?.candidates?.[0]?.finishReason ?? 'empty'))
   try {
     return JSON.parse(text)
   } catch {

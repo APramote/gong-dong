@@ -14,7 +14,7 @@ function stamp(): SyncFields {
 const latestFirst = (a: ReadingSession, b: ReadingSession) =>
   (b.endedAt ?? b.startedAt) - (a.endedAt ?? a.startedAt) || b.createdAt - a.createdAt
 
-/** เพดานเวลาอ่านต่อหนึ่งรายการ: จากนาฬิกา 12 ชม. จากการประมาณ 3 ชม. */
+/** เพดานเวลาอ่านที่แอปประมาณให้ต่อหนึ่งรายการ: 3 ชม. */
 const MAX_ESTIMATE_MINUTES = 180
 
 const alive = <T extends SyncFields>(rows: T[]) => rows.filter((r) => r.deletedAt === null)
@@ -175,7 +175,7 @@ export function createRepo(db: GongDongDB = defaultDb) {
 
   /**
    * บันทึกการอ่านหนึ่งครั้งของเล่มนี้ (ต้องเรียกในธุรกรรมที่มี books และ sessions)
-   * บันทึกเฉพาะเมื่อมีอะไรให้บันทึกจริง (หน้าเพิ่ม ใส่เวลา หรือจับเวลาไว้)
+   * บันทึกเฉพาะเมื่อมีอะไรให้บันทึกจริง (หน้าเพิ่ม หรือใส่เวลา)
    */
   async function logReading(id: string, input: CheckInInput): Promise<void> {
     const book = await db.books.get(id)
@@ -195,7 +195,7 @@ export function createRepo(db: GongDongDB = defaultDb) {
         ...(rereading && { finishedAt: null }),
         updatedAt: now,
       })
-    // ไม่มีอะไรให้บันทึก (หน้าไม่เพิ่ม ไม่ใส่เวลา ไม่ได้จับเวลา): แค่แก้เลขหน้าถ้าเปลี่ยน ไม่สร้างรายการเปล่า
+    // ไม่มีอะไรให้บันทึก (หน้าไม่เพิ่ม ไม่ใส่เวลา): แค่แก้เลขหน้าถ้าเปลี่ยน ไม่สร้างรายการเปล่า
     if (pages === 0 && !input.minutes) {
       if (pageChanged) await setPage()
       return
@@ -410,8 +410,14 @@ export function createRepo(db: GongDongDB = defaultDb) {
         // ฟอร์มอาจถือค่าเก่าอยู่ ใช้ค่าในฐานข้อมูลเสมอ
         takenAt: old.takenAt ?? null,
         takenFrom: old.takenFrom ?? null,
-        // แก้ชื่อเรื่องแล้ว: ผลที่ AI เคยหาเป็นของชื่อเดิม ให้หาใหม่ได้
-        ...(old.infoCheckedAt && old.title.trim() !== input.title.trim() && { infoCheckedAt: 0, infoNotFound: false }),
+        // เครื่องหมายของ AI ระบบจัดการเอง ฟอร์มที่ถือค่าเก่าอยู่ต้องไม่เขียนทับ
+        infoCheckedAt: old.infoCheckedAt,
+        infoNotFound: old.infoNotFound,
+        aiFilled: old.aiFilled,
+        // แก้ชื่อเรื่องแล้ว: ผลที่ AI เคยหาเป็นของชื่อเดิม ให้หาใหม่ได้ — เล่มที่หาไม่เจอ เติมผู้แต่งหรือ ISBN แล้วก็หาใหม่ได้
+        ...(old.infoCheckedAt &&
+          (old.title.trim() !== input.title.trim() ||
+            (old.infoNotFound && (old.authors.trim() !== input.authors.trim() || old.isbn !== input.isbn))) && { infoCheckedAt: 0, infoNotFound: false }),
         updatedAt: Date.now(),
       })
     },
@@ -685,24 +691,22 @@ export function createRepo(db: GongDongDB = defaultDb) {
     },
 
     /**
-     * เล่มที่ AI เติมข้อมูลไว้ก่อนมีเครื่องหมายนี้: ดูจากบันทึกเดิม
-     * - เล่มที่จดว่าหาแล้วและเจอ
-     * - เล่มในบันทึกของเครื่องนี้ (รุ่นก่อน) ที่ถูกแก้ครั้งสุดท้ายตรงกับเวลาที่ AI หา แปลว่า AI เติมให้
-     * คืนจำนวนเล่มที่ติดเครื่องหมาย
+     * เล่มที่ AI เติมข้อมูลไว้ก่อนมีเครื่องหมายนี้: ดูจากบันทึกของเครื่องนี้ (รุ่นก่อน)
+     * เล่มที่ถูกแก้ครั้งสุดท้ายตรงกับเวลาที่ AI หา แปลว่า AI เติมให้ (เล่มที่หาไม่เจอไม่นับ)
+     * เรียกหลังซิงก์สำเร็จ (ข้อมูลในเครื่องเป็นปัจจุบันแล้ว การแก้นี้จึงไม่ทับของใหม่จากเครื่องอื่น) คืนจำนวนเล่มที่ติดเครื่องหมาย
      */
     async backfillAiFilled(checked: Record<string, number>): Promise<number> {
       const now = Date.now()
       return db.books
         .filter((b) => {
-          if (b.deletedAt !== null || b.aiFilled) return false
-          if ((b.infoCheckedAt ?? 0) > 0) return !b.infoNotFound
+          if (b.deletedAt !== null || b.aiFilled || b.infoNotFound) return false
           const at = checked[b.id]
           return Boolean(at && b.updatedAt >= at - 10000 && b.updatedAt <= at + 5000)
         })
         .modify((b) => {
           b.aiFilled = true
-          // เล่มจากบันทึกของเครื่อง: ย้ายเวลาที่หามาไว้ที่เล่ม จะได้ไม่ถูกถามซ้ำ
-          if (!b.infoCheckedAt && checked[b.id]) b.infoCheckedAt = checked[b.id]
+          // ย้ายเวลาที่หามาไว้ที่เล่ม จะได้ไม่ถูกถามซ้ำ
+          if (!b.infoCheckedAt) b.infoCheckedAt = checked[b.id]
           b.updatedAt = now
         })
     },
@@ -839,7 +843,10 @@ export function createRepo(db: GongDongDB = defaultDb) {
           for (const k of ['authors', 'publisher', 'year', 'isbn', 'synopsis', 'reviewSummary', 'note', 'spineColor', 'edition', 'condition', 'boughtAt', 'boughtFrom', 'language', 'translator', 'originalTitle'] as const)
             if (!cur[k] && o[k]) cur[k] = o[k]
           if (!cur.format && o.format) cur.format = o.format
-          if ((o.infoCheckedAt ?? 0) > (cur.infoCheckedAt ?? 0)) cur.infoCheckedAt = o.infoCheckedAt
+          if ((o.infoCheckedAt ?? 0) > (cur.infoCheckedAt ?? 0)) {
+            cur.infoCheckedAt = o.infoCheckedAt
+            cur.infoNotFound = Boolean(o.infoNotFound)
+          }
           if (o.aiFilled) cur.aiFilled = true
           for (const k of ['pages', 'categoryId', 'rating', 'price'] as const) if (!cur[k] && o[k]) (cur[k] as unknown) = o[k]
           if (!cur.signed && o.signed) cur.signed = true
@@ -931,13 +938,13 @@ export function createRepo(db: GongDongDB = defaultDb) {
 
     /**
      * คั่นหน้า: บันทึกว่าอ่านถึงหน้าไหน (หนังสือยังอยู่กับตัว ไม่ต้องวางคืน)
-     * เวลาอ่าน: ที่ผู้ใช้ใส่ > เวลาที่จับไว้ > ประมาณจากจำนวนหน้ากับความเร็วอ่านของผู้ใช้
+     * เวลาอ่าน: ที่ผู้ใช้ใส่ > ประมาณจากจำนวนหน้ากับความเร็วอ่านของผู้ใช้
      */
     async checkIn(id: string, input: CheckInInput): Promise<void> {
       await db.transaction('rw', db.books, db.sessions, () => logReading(id, input))
     },
 
-    /** วางคืนที่เดิมหรือที่ใหม่ ถ้าหน้าที่คั่นเปลี่ยนหรือมีเวลาที่จับไว้ บันทึกเป็นการอ่านอีกหนึ่งครั้ง */
+    /** วางคืนที่เดิมหรือที่ใหม่ ถ้าหน้าที่คั่นเปลี่ยนหรือใส่เวลา บันทึกเป็นการอ่านอีกหนึ่งครั้ง */
     async returnBook(id: string, input: ReturnInput): Promise<void> {
       await db.transaction('rw', db.books, db.sessions, db.places, async () => {
         // ที่วางคืนถูกลบไประหว่างนั้น วางเป็น "ยังไม่ระบุที่เก็บ" แทน
@@ -946,8 +953,10 @@ export function createRepo(db: GongDongDB = defaultDb) {
         const before = await db.books.get(id)
         if (!before || !before.takenAt) return
         const finished = input.finished
-        const page = finished && before.pages ? before.pages : input.page
-        await logReading(id, { page, minutes: input.minutes, estimated: input.estimated })
+        // เล่มที่จบอยู่แล้วและหน้าที่คั่นไม่เปลี่ยน = แค่หยิบมาเปิดดู ไม่นับเป็นการอ่านทั้งเล่มอีกรอบ (ใส่เวลาเองจึงบันทึก)
+        const looked = before.status === 'done' && finished && (input.page === null || input.page === before.currentPage || input.page === before.pages)
+        const page = looked ? (input.minutes ? before.currentPage : null) : finished && before.pages ? before.pages : input.page
+        if (!looked || input.minutes) await logReading(id, { page, minutes: input.minutes, estimated: input.estimated })
         // อ่านค่าล่าสุดหลังบันทึกการอ่าน (สถานะและหน้าอาจเปลี่ยนไปแล้ว)
         const book = (await db.books.get(id))!
         const now = Date.now()
@@ -968,8 +977,9 @@ export function createRepo(db: GongDongDB = defaultDb) {
           row: 0,
           takenAt: null,
           takenFrom: null,
-          currentPage: page ?? book.currentPage,
-          status: finished ? 'done' : book.status === 'done' ? 'reading' : book.status,
+          currentPage: looked ? (before.currentPage ?? before.pages ?? null) : (page ?? book.currentPage),
+          // หยิบเล่มดองไปแล้ววางคืนโดยยังไม่ได้อ่านสักหน้า: กลับเป็นดอง ไม่ใช่อ่านค้างไว้
+          status: finished ? 'done' : book.status === 'done' ? 'reading' : book.status === 'reading' && !(page ?? book.currentPage) && !(await db.sessions.where('bookId').equals(id).filter((x) => x.deletedAt === null && x.kind === 'read').count()) ? 'dong' : book.status,
           // อ่านจบ = วันที่วางคืน (อ่านซ้ำจบก็นับใหม่) ไม่จบ = ไม่มีวันที่อ่านจบ
           finishedAt: finished ? (untouched ? before.finishedAt : now) : null,
           updatedAt: now,

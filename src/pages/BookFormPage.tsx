@@ -109,6 +109,9 @@ export function BookFormPage() {
     setEditing(true)
   }
   const backToView = () => {
+    // ยกเลิกการแก้ไข: สิ่งที่ AI เติมในรอบนี้ไม่ได้ถูกเก็บ ไม่จดว่า AI หาหรือเติมแล้ว
+    aiChecked.current = ''
+    aiDidFill.current = false
     setNewCover(undefined)
     setReloadKey((k) => k + 1)
     setEditing(false)
@@ -242,6 +245,8 @@ export function BookFormPage() {
     // AI หาข้อมูลของเล่มนี้ในฟอร์มแล้ว: จดไว้ ปุ่มหาข้อมูลหลายเล่มจะไม่ถามซ้ำ
     if (aiChecked.current === title) await repo.markInfoChecked(bookId, aiFound.current)
     if (aiDidFill.current) await repo.markAiFilled(bookId)
+    aiChecked.current = ''
+    aiDidFill.current = false
     // ปกจำลองมีชื่อเรื่องอยู่ในรูป: แก้ชื่อหรือผู้แต่งแล้ว วาดใหม่ให้ตรง
     let cover = newCover
     const coverText = `${title}|${input.authors}`
@@ -646,7 +651,7 @@ export function BookFormPage() {
             {Object.entries(t.status).map(([k, v]) => (
               <option key={k} value={k}>
                 {/* เล่มที่ไม่ได้อยู่ในมือ: "กำลังอ่าน" คืออ่านค้างไว้ */}
-                {k === 'reading' && !live?.takenAt ? t.statusPaused : v}
+                {k === 'reading' && live && !live.takenAt ? t.statusPaused : v}
               </option>
             ))}
           </select>

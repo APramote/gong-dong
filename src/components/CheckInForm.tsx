@@ -7,7 +7,7 @@ const QUICK = [15, 30, 60]
 
 /**
  * คั่นหน้า: อ่านถึงหน้าไหน และ (ถ้าอยากบอก) อ่านไปนานแค่ไหน
- * ไม่ใส่เวลา แอปใช้เวลาที่จับไว้ หรือประมาณจากจำนวนหน้า
+ * ไม่ใส่เวลา แอปประมาณจากจำนวนหน้า
  */
 export function CheckInForm({
   book,
@@ -19,7 +19,7 @@ export function CheckInForm({
   onCancel: () => void
 }) {
   const [page, setPage] = useState(book.currentPage?.toString() ?? '')
-  /** null = ให้แอปคิดให้ (เวลาที่จับไว้ หรือประมาณ) */
+  /** null = ให้แอปประมาณ */
   const [minutes, setMinutes] = useState<number | null>(null)
   const [custom, setCustom] = useState('')
   const [saving, setSaving] = useState(false)
@@ -29,8 +29,9 @@ export function CheckInForm({
   const tooFar = Boolean(book.pages && Number.isFinite(n) && n > book.pages)
   const pageOk = blank || (Number.isFinite(n) && n >= 0 && !tooFar)
   const typed = parseInt(custom, 10)
-  const chosen = Number.isFinite(typed) && typed > 0 ? Math.min(typed, 1440) : minutes
-  // ต้องมีอะไรให้บันทึก: หน้าเปลี่ยน ใส่เวลา หรือมีเวลาที่จับไว้
+  // พิมพ์ในช่องใส่เองแล้ว ใช้ช่องนั้น (พิมพ์ไม่ถูกหรือ 0 = ให้แอปประมาณ ไม่ย้อนไปใช้ปุ่มที่กดไว้ก่อน)
+  const chosen = custom.trim() ? (Number.isFinite(typed) && typed > 0 ? Math.min(typed, 1440) : null) : minutes
+  // ต้องมีอะไรให้บันทึก: หน้าเปลี่ยน หรือใส่เวลา
   const changed = (!blank && n !== book.currentPage) || chosen !== null
   const valid = pageOk && changed
 
@@ -80,7 +81,7 @@ export function CheckInForm({
             {t.reading.pageTooFar(book.pages!)}
           </span>
         ) : (
-          book.pages && <span className="muted">{t.reading.ofPages(book.pages)}</span>
+          book.pages ? <span className="muted">{t.reading.ofPages(book.pages)}</span> : null
         )}
       </label>
       <div>

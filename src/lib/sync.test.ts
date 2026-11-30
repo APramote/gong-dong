@@ -247,12 +247,13 @@ test('ซิงก์ความกว้างชั้น จำนวนแ�
 
 test('ไฟล์กลางรุ่น 2: เขียนเป็นรุ่น 2 อ่านได้ทั้งรุ่น 1 และ 2 รุ่นที่ไม่รู้จักถูกปฏิเสธ', async () => {
   const { SNAPSHOT_VERSION } = await import('./sync')
-  expect(SNAPSHOT_VERSION).toBe(4)
+  expect(SNAPSHOT_VERSION).toBe(5)
   expect(parseSnapshot('{"version":2,"tables":{"books":[{"id":"1","updatedAt":5,"rating":-4}]}}').tables.books![0]).toMatchObject({ rating: -4 })
   expect(parseSnapshot('{"version":1,"tables":{}}').version).toBe(1)
   expect(() => parseSnapshot('{"version":3,"tables":{}}')).not.toThrow()
   expect(() => parseSnapshot('{"version":4,"tables":{}}')).not.toThrow()
-  expect(() => parseSnapshot('{"version":5,"tables":{}}')).toThrow('newer-file')
+  expect(() => parseSnapshot('{"version":5,"tables":{}}')).not.toThrow()
+  expect(() => parseSnapshot('{"version":6,"tables":{}}')).toThrow('newer-file')
   // รุ่น 4: ภาษา ผู้แปล ชื่อต้นฉบับ รูปแบบปก ผ่านการรับส่ง ค่าแปลก ๆ ถูกทำให้ถูกต้อง
   expect(parseSnapshot('{"version":4,"tables":{"books":[{"id":"1","updatedAt":5,"language":"JA","translator":" ก ","originalTitle":"X","format":"hardcover"},{"id":"2","updatedAt":5,"language":"xx","format":"scroll"}]}}').tables.books).toMatchObject([
     { language: 'ja', translator: ' ก ', originalTitle: 'X', format: 'hardcover' },

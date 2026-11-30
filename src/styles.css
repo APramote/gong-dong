@@ -594,6 +594,7 @@ textarea {
   --series-2: #f47230;
   --series-3: #00b894;
   --series-4: #f2a600;
+  --series-5: #8e6bd1;
   --track: #dbe9fb;
 }
 @media (prefers-color-scheme: dark) {
@@ -602,6 +603,7 @@ textarea {
     --series-2: #e76624;
     --series-3: #00a888;
     --series-4: #d28e05;
+    --series-5: #9a7be0;
     --track: #1d2c40;
   }
 }

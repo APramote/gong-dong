@@ -9,8 +9,8 @@ import { SyncBanner, SyncChip, useAutoSync } from './components/SyncBanner'
 import { InfoBanner } from './components/BulkInfo'
 import { Toast } from './components/Toast'
 import { start as startAutoSync } from './lib/autosync'
-import { repo } from './db/repo'
-import { loadChecked } from './lib/infoJob'
+import { runAiBackfill } from './lib/aiBackfill'
+import { loadSettings } from './lib/settings'
 import { LibraryPage } from './pages/LibraryPage'
 import { BookFormPage } from './pages/BookFormPage'
 import { PlacesPage } from './pages/PlacesPage'
@@ -68,14 +68,8 @@ window.addEventListener('load', () => {
 
 // เฝ้าการเปลี่ยนแปลงของข้อมูล เพื่อซิงก์อัตโนมัติหลังแก้ไข 1 นาที
 startAutoSync()
-// ครั้งเดียวต่อเครื่อง: ติดเครื่องหมายให้เล่มที่ AI เติมข้อมูลไว้ก่อนมีเครื่องหมายนี้
-try {
-  if (!localStorage.getItem('gong-dong.aiFilledBackfill')) {
-    void repo.backfillAiFilled(loadChecked()).then(() => localStorage.setItem('gong-dong.aiFilledBackfill', '1'))
-  }
-} catch {
-  // จำไม่ได้ก็ไม่เป็นไร เล่มที่ AI เติมหลังจากนี้ยังได้เครื่องหมาย
-}
+// เครื่องที่ไม่ได้เชื่อม Drive: ติดเครื่องหมาย AI ย้อนหลังตอนเปิดแอป (เครื่องที่เชื่อมอยู่ทำหลังซิงก์สำเร็จ)
+if (!loadSettings().googleAccount) void runAiBackfill()
 
 // ขอให้เบราว์เซอร์เก็บข้อมูลแบบถาวร ไม่ลบทิ้งเองเมื่อพื้นที่เหลือน้อย (สำคัญบน iOS)
 navigator.storage?.persist?.().catch(() => {

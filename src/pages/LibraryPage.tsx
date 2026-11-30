@@ -47,8 +47,8 @@ function saved(): {
       query: typeof o.query === 'string' ? o.query : undefined,
       status: STATUSES.includes(o.status as string) ? (o.status as ShownStatus) : undefined,
       placeId: typeof o.placeId === 'string' ? o.placeId : undefined,
-      rating: typeof o.rating === 'string' && o.rating in RATING_FILTERS ? o.rating : undefined,
-      lang: typeof o.lang === 'string' ? o.lang : undefined,
+      rating: typeof o.rating === 'string' && Object.hasOwn(RATING_FILTERS, o.rating) ? o.rating : undefined,
+      lang: typeof o.lang === 'string' && (o.lang === 'none' || LANGUAGES.some(([code]) => code === o.lang)) ? o.lang : undefined,
       tags: Array.isArray(o.tags) ? o.tags.filter((x): x is string => typeof x === 'string') : undefined,
     }
   } catch {
@@ -66,7 +66,8 @@ export function LibraryPage() {
   const placesRaw = useLiveQuery(() => repo.listPlaces(), [])
   const places = placesRaw ?? []
   const bookcases = useLiveQuery(() => repo.listBookcases(), []) ?? []
-  const categories = useLiveQuery(() => repo.listCategories(), []) ?? []
+  const categoriesRaw = useLiveQuery(() => repo.listCategories(), [])
+  const categories = useMemo(() => categoriesRaw ?? [], [categoriesRaw])
   const seriesList = useLiveQuery(() => repo.listSeries(), []) ?? []
   // ตัวกรองหมวดอยู่ใน URL (?cat=) เพื่อให้ลิงก์จากหน้าหมวดเปิดคลังที่กรองแล้วได้
   const [params, setParams] = useSearchParams()
@@ -107,7 +108,7 @@ export function LibraryPage() {
   const catKnown =
     categoryId === '' ||
     categoryId === NO_CATEGORY ||
-    categories.length === 0 ||
+    categoriesRaw === undefined ||
     categories.some((c) => c.id === categoryId)
   useEffect(() => {
     if (!catKnown) setParams({}, { replace: true })
@@ -174,57 +175,76 @@ export function LibraryPage() {
   const labels = useMemo(() => new Map(places.map((p) => [p.id, placeLabel(p, bookcases)])), [places, bookcases])
 
   const catName = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories])
+  // หมวดของเล่มสำหรับตัวกรอง: หมวดที่ถูกลบไปแล้ว (ยังค้างที่เล่ม) นับเป็นไม่มีหมวด เล่มจะไม่หายจากตัวกรอง
+  const catKey = (b: Book) => (b.categoryId && catName.has(b.categoryId) ? b.categoryId : NO_CATEGORY)
+  const placeKey = (b: Book) => (b.takenAt ? IN_HAND : b.placeId || NO_PLACE)
 
+  // ข้อความที่ใช้ค้นของแต่ละเล่ม สร้างครั้งเดียว (ไม่สร้างใหม่ทุกครั้งที่พิมพ์)
+  const haystack = useMemo(
+    () =>
+      new Map(
+        (books ?? []).map((b) => [
+          b.id,
+          [b.title, b.authors, b.publisher, b.translator, b.originalTitle, (b.categoryId && catName.get(b.categoryId)) || '', b.isbn, ...b.tags].join(' ').toLowerCase(),
+        ]),
+      ),
+    [books, catName],
+  )
   // ตัวกรองแต่ละตัว แยกกันไว้: ใช้ทั้งกรองรายการ และนับว่าตัวเลือกไหนยังมีเล่มอยู่จริงเมื่อรวมกับตัวกรองอื่น
   const tests = useMemo(() => {
     const q = deferredQuery.trim().toLowerCase()
+    const wanted = tags.map((x) => x.trim().toLowerCase())
     return {
-      category: (b: Book) => (!categoryId ? true : categoryId === NO_CATEGORY ? !b.categoryId : b.categoryId === categoryId),
+      category: (b: Book) => !categoryId || catKey(b) === categoryId,
       status: (b: Book) => !status || shownStatus(b) === status,
       rating: (b: Book) => RATING_FILTERS[rating]?.(b.rating ?? 0) ?? true,
-      lang: (b: Book) => !lang || (lang === 'none' ? !languageOf(b) : languageOf(b) === lang),
-      tags: (b: Book) => tags.every((x) => b.tags.some((y) => y.toLowerCase() === x.toLowerCase())),
-      place: (b: Book) => (!placeId ? true : placeId === IN_HAND ? Boolean(b.takenAt) : placeId === NO_PLACE ? !b.placeId && !b.takenAt : b.placeId === placeId),
-      query: (b: Book) =>
-        !q ||
-        [b.title, b.authors, b.publisher, b.translator, b.originalTitle, (b.categoryId && catName.get(b.categoryId)) || '', b.isbn, ...b.tags]
-          .join(' ')
-          .toLowerCase()
-          .includes(q),
+      lang: (b: Book) => !lang || (languageOf(b) || 'none') === lang,
+      tags: (b: Book) => wanted.every((x) => b.tags.some((y) => y.trim().toLowerCase() === x)),
+      place: (b: Book) => !placeId || placeKey(b) === placeId,
+      query: (b: Book) => !q || (haystack.get(b.id) ?? '').includes(q),
     }
-  }, [deferredQuery, status, placeId, categoryId, catName, rating, lang, tags])
+    // catKey อ่าน catName
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deferredQuery, status, placeId, categoryId, catName, rating, lang, tags, haystack])
   type Facet = keyof typeof tests
-  const shown = useMemo(() => {
-    const all = Object.values(tests)
-    return (books ?? []).filter((b) => all.every((f) => f(b))).sort((a, b) => a.title.localeCompare(b.title, 'th'))
-  }, [books, tests])
-  // ตัวเลือกของแต่ละตัวกรองแสดงตามจริง: นับเฉพาะเล่มที่ผ่านตัวกรองอื่นทั้งหมด (ไม่รวมตัวมันเอง จะได้เปลี่ยนค่าได้)
-  const facets = useMemo(() => {
+  // รอบเดียวต่อเล่ม: เล่มที่ผ่านทุกตัวกรองคือรายการที่แสดง · ตัวเลือกของแต่ละตัวกรองนับจากเล่มที่ผ่านตัวกรองอื่นทั้งหมด
+  // (ไม่รวมตัวมันเอง จะได้เปลี่ยนค่าได้) คือเล่มที่ผ่านทุกตัว หรือตกเฉพาะตัวกรองนั้นตัวเดียว
+  const { shown, facets } = useMemo(() => {
     const keys = Object.keys(tests) as Facet[]
-    const pool = (skip: Facet) => (books ?? []).filter((b) => keys.every((k) => k === skip || tests[k](b)))
-    const count = (list: Book[], key: (b: Book) => string) => {
-      const out = new Map<string, number>()
-      for (const b of list) out.set(key(b), (out.get(key(b)) ?? 0) + 1)
-      return out
-    }
-    const forRating = pool('rating')
-    // แท็ก (ไม่สนตัวพิมพ์ ใช้ตัวสะกดที่พบก่อน) เรียงจากใช้มากไปน้อย — เลือกหลายแท็กคือต้องมีครบ จึงนับจากเล่มที่แสดงอยู่
+    const list: Book[] = []
+    const counts = { status: new Map<string, number>(), place: new Map<string, number>(), category: new Map<string, number>(), lang: new Map<string, number>(), rating: new Map<string, number>() }
+    const bump = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) ?? 0) + 1)
+    // แท็ก (ไม่สนตัวพิมพ์ ใช้ตัวสะกดที่พบก่อน) — เลือกหลายแท็กคือต้องมีครบ จึงนับจากเล่มที่แสดงอยู่
     const tagMap = new Map<string, { name: string; n: number }>()
-    for (const b of (books ?? []).filter((x) => keys.every((k) => tests[k](x))))
+    for (const b of books ?? []) {
+      let failed: Facet | null = null
+      let fails = 0
+      for (const k of keys)
+        if (!tests[k](b)) {
+          failed = k
+          if (++fails > 1) break
+        }
+      if (fails > 1) continue
+      const open = (k: Facet) => fails === 0 || failed === k
+      if (open('status')) bump(counts.status, shownStatus(b))
+      if (open('place')) bump(counts.place, placeKey(b))
+      if (open('category')) bump(counts.category, catKey(b))
+      if (open('lang')) bump(counts.lang, languageOf(b) || 'none')
+      if (open('rating')) for (const [k, f] of Object.entries(RATING_FILTERS)) if (f(b.rating ?? 0)) bump(counts.rating, k)
+      if (fails > 0) continue
+      list.push(b)
       for (const x of new Set(b.tags.map((y) => y.trim()).filter(Boolean))) {
         const k = x.toLowerCase()
         const cur = tagMap.get(k)
         if (cur) cur.n++
         else tagMap.set(k, { name: x, n: 1 })
       }
-    return {
-      status: count(pool('status'), (b) => shownStatus(b)),
-      place: count(pool('place'), (b) => (b.takenAt ? IN_HAND : b.placeId || NO_PLACE)),
-      category: count(pool('category'), (b) => b.categoryId || NO_CATEGORY),
-      lang: count(pool('lang'), (b) => languageOf(b) || 'none'),
-      rating: new Map(Object.entries(RATING_FILTERS).map(([k, f]) => [k, forRating.filter((b) => f(b.rating ?? 0)).length])),
-      tags: [...tagMap.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, 'th')),
     }
+    return {
+      shown: list.sort((a, b) => a.title.localeCompare(b.title, 'th')),
+      facets: { ...counts, tags: [...tagMap.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, 'th')) },
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [books, tests])
   const tagCounts = facets.tags
   const langCounts = facets.lang

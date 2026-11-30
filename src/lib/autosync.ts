@@ -245,6 +245,7 @@ export async function syncNow(
     needsTap = false
     needsPull = false
     blocked = false
+    void import('./aiBackfill').then((m) => m.runAiBackfill())
     return result
   })()
   running = job

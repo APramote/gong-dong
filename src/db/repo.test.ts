@@ -728,18 +728,46 @@ test('เครื่องหมาย AI เติมข้อมูล: ต�
   expect((await repo.getBook(id))!.aiFilled).toBe(true)
 })
 
-test('เล่มที่ AI เติมไว้ก่อนมีเครื่องหมาย: ติดให้จากบันทึกเดิม', async () => {
-  const found = await repo.addBook({ ...emptyBook, title: 'เจอ' })
-  await repo.markInfoChecked(found, true)
+test('เล่มที่ AI เติมไว้ก่อนมีเครื่องหมาย: ติดให้จากบันทึกของเครื่อง เล่มที่หาไม่เจอหรือถูกแก้ทีหลังไม่ติด', async () => {
   const missing = await repo.addBook({ ...emptyBook, title: 'ไม่เจอ' })
   await repo.markInfoChecked(missing, false)
   const legacy = await repo.addBook({ ...emptyBook, title: 'รุ่นก่อน' })
   const untouched = await repo.addBook({ ...emptyBook, title: 'ไม่ได้เติม' })
   const at = (await repo.getBook(legacy))!.updatedAt + 50
-  expect(await repo.backfillAiFilled({ [legacy]: at, [untouched]: at + 3600000 })).toBe(2)
-  expect((await repo.getBook(found))!.aiFilled).toBe(true)
+  expect(await repo.backfillAiFilled({ [legacy]: at, [missing]: at, [untouched]: at + 3600000 })).toBe(1)
   expect((await repo.getBook(legacy))!.aiFilled).toBe(true)
   expect((await repo.getBook(legacy))!.infoCheckedAt).toBe(at)
   expect((await repo.getBook(missing))!.aiFilled).toBeFalsy()
   expect((await repo.getBook(untouched))!.aiFilled).toBeFalsy()
+})
+
+test('ผลจากการตรวจ: ฟอร์มที่ถือค่าเก่าไม่ทับเครื่องหมายของ AI · เล่มที่หาไม่เจอ เติมผู้แต่งแล้วหาใหม่ได้', async () => {
+  const id = await repo.addBook({ ...emptyBook, title: 'เล่ม' })
+  const stale = (await repo.getBook(id))!
+  await repo.markInfoChecked(id, false)
+  await repo.fillBook(id, { publisher: 'สนพ.' })
+  await repo.updateBook(id, { ...stale, note: 'โน้ต' } as never) // ฟอร์มเปิดค้างไว้ก่อน AI หา
+  expect(await repo.getBook(id)).toMatchObject({ infoNotFound: true, aiFilled: true })
+  expect((await repo.getBook(id))!.infoCheckedAt).toBeGreaterThan(0)
+  await repo.updateBook(id, { ...emptyBook, title: 'เล่ม', authors: 'ผู้แต่งที่เพิ่งเติม' })
+  expect(await repo.getBook(id)).toMatchObject({ infoCheckedAt: 0, infoNotFound: false, aiFilled: true })
+})
+
+test('ผลจากการตรวจ: วางคืนเล่มที่จบแล้วโดยไม่ได้อ่านเพิ่มไม่สร้างการอ่านทั้งเล่ม · เล่มดองที่หยิบแล้ววางคืนเลยกลับเป็นดอง', async () => {
+  const done = await repo.addBook({ ...emptyBook, title: 'จบนานแล้ว', pages: 300, status: 'done' })
+  await repo.takeBook(done)
+  await repo.returnBook(done, { placeId: null, page: null, minutes: 180, estimated: true, finished: true })
+  expect((await repo.sessionsFor(done)).filter((r) => r.kind === 'read').map((r) => [r.startPage, r.endPage])).toEqual([[null, null]])
+  await repo.takeBook(done)
+  await repo.returnBook(done, { placeId: null, page: null, minutes: null, finished: true })
+  expect((await repo.sessionsFor(done)).filter((r) => r.kind === 'read')).toHaveLength(1)
+  expect((await repo.getBook(done))!.status).toBe('done')
+
+  const dong = await repo.addBook({ ...emptyBook, title: 'ยังดอง', pages: 100 })
+  await repo.takeBook(dong)
+  await repo.returnBook(dong, { placeId: null, page: null, minutes: null, finished: false })
+  expect((await repo.getBook(dong))!.status).toBe('dong')
+  await repo.takeBook(dong)
+  await repo.returnBook(dong, { placeId: null, page: 12, minutes: null, finished: false })
+  expect((await repo.getBook(dong))!.status).toBe('reading')
 })

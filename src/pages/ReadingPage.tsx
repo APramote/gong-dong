@@ -9,7 +9,8 @@ import { Ring } from '../components/Ring'
 import { useCategoryNames } from '../lib/categoryNames'
 import { aiOn, aiReady, askJson } from '../lib/ai'
 import { aiErrorText } from '../lib/aiError'
-import { buildRecommendPrompt, clearAiPicks, loadAiPicks, PICKS_DAYS, readRecommend, recommendSchemaFor, saveAiPicks } from '../lib/recommend'
+import { AiError } from '../lib/aiCommon'
+import { buildRecommendPrompt, clearAiPicks, loadAiPicks, PICKS_DAYS, readRecommend, recommendSchema, recommendSchemaFor, saveAiPicks } from '../lib/recommend'
 import { CheckInForm } from '../components/CheckInForm'
 import { ReturnForm } from '../components/ReturnForm'
 import { SessionList } from '../components/SessionList'
@@ -198,10 +199,18 @@ function Suggestions({ books, sessions }: { books: Book[]; sessions: ReadingSess
       // ขอชุดใหม่: ไม่เสนอเล่มของชุดที่แสดงอยู่ซ้ำ (ถ้ากองดองมีพอให้เลือก)
       const shown = new Set(aiPicks.map((p) => p.bookId))
       const input = buildRecommendPrompt(books, sessions, (b) => (b.categoryId && names.get(b.categoryId)) || '', Date.now(), Math.random, dong.length - shown.size >= 3 ? shown : new Set())
-      const schema = recommendSchemaFor(input)
-      let got = readRecommend(await askJson(input.prompt, schema), input)
+      // จำกัดคำตอบให้เป็นรหัสในรายการ — ผู้ให้บริการไม่รับรูปแบบนี้ (ข้อผิดพลาดทั่วไป) ใช้รูปแบบธรรมดาแทน
+      const ask = async () => {
+        try {
+          return await askJson(input.prompt, recommendSchemaFor(input))
+        } catch (e) {
+          if (!(e instanceof AiError) || e.kind !== 'other' || /response too long|unreadable response/.test(e.message)) throw e
+          return askJson(input.prompt, recommendSchema)
+        }
+      }
+      let got = readRecommend(await ask(), input)
       // คำตอบใช้ไม่ได้ (ว่าง หรือรหัสเล่มไม่ตรง): ลองอีกครั้งเองหนึ่งรอบก่อนบอกผู้ใช้
-      if (!got.length) got = readRecommend(await askJson(input.prompt, schema), input)
+      if (!got.length) got = readRecommend(await ask(), input)
       if (!got.length) return setError(t.reading.aiNone)
       saveAiPicks(got)
       setAi({ at: Date.now(), picks: got })

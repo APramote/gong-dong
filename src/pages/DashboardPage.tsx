@@ -96,7 +96,7 @@ export function DashboardPage() {
   const status = [
     { name: t.status.dong, value: d.status.dong, color: 'var(--series-1)' },
     { name: t.status.reading, value: d.status.reading, color: 'var(--series-2)' },
-    { name: t.statusPaused, value: d.status.paused, color: 'var(--series-5, #8e6bd1)' },
+    { name: t.statusPaused, value: d.status.paused, color: 'var(--series-5)' },
     { name: t.status.done, value: d.status.done, color: 'var(--series-3)' },
     { name: t.status.dropped, value: d.status.dropped, color: 'var(--series-4)' },
   ]

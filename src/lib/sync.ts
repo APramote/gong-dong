@@ -18,9 +18,10 @@ type CoverMeta = Pick<Cover, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'>
 /**
  * รุ่นของไฟล์ข้อมูลกลางใน Drive
  * รุ่น 2 เพิ่มฟิลด์ใหม่ (คะแนน ความกว้างชั้น แถวหน้า/หลัง) · รุ่น 3 เพิ่มป้าย AI ของหนังสือและการยืนยันว่าวางพอของตู้: แอปรุ่นเก่าที่ไม่รู้จักฟิลด์เหล่านี้จะอ่านไฟล์รุ่น 2 ไม่ได้
+ * รุ่น 5 เพิ่มเครื่องหมายของ AI ที่ตัวหนังสือ (หาแล้ว หาไม่เจอ เติมข้อมูลให้)
  * และหยุดซิงก์จนกว่าจะอัปเดต ดีกว่าปล่อยให้เขียนทับไฟล์กลางด้วยข้อมูลที่ฟิลด์ใหม่หายไป
  */
-export const SNAPSHOT_VERSION = 4
+export const SNAPSHOT_VERSION = 5
 
 export interface Snapshot {
   version: number
@@ -264,23 +265,25 @@ export const isSyncWrite = (tx: unknown) => Boolean(tx && (tx as Record<string, 
 
 /**
  * ซ่อมความสัมพันธ์ของข้อมูลหลังรวมจากเครื่องอื่น คืนจำนวนรายการที่แก้
- * - หนังสือที่ชี้ไปยังที่เก็บหรือชุดที่ถูกลบแล้ว: ย้ายไป "ยังไม่ระบุที่เก็บ" / ออกจากชุด (ไม่ให้หายจากทุกหน้า)
+ * - หนังสือที่ชี้ไปยังที่เก็บ ชุด หรือหมวดที่ถูกลบแล้ว: ย้ายไป "ยังไม่ระบุที่เก็บ" / ออกจากชุด / ไม่มีหมวด (ไม่ให้หายจากทุกหน้า)
  * - การหยิบที่ค้างอยู่ของเล่มที่ไม่ได้อยู่ในมือแล้ว หรือค้างซ้อนกันหลายอัน: ปิดให้เหลืออันเดียว
  */
 export async function repair(db: GongDongDB, now = Date.now(), fromSync = false): Promise<number> {
-  return db.transaction('rw', [db.books, db.places, db.series, db.sessions], async (tx) => {
+  return db.transaction('rw', [db.books, db.places, db.series, db.sessions, db.categories], async (tx) => {
     if (fromSync) markSync(tx)
     let fixed = 0
-    const live = async (name: 'places' | 'series') =>
+    const live = async (name: 'places' | 'series' | 'categories') =>
       new Set((await db.table<Row, string>(name).toArray()).filter((x) => x.deletedAt === null).map((x) => x.id))
     const places = await live('places')
     const series = await live('series')
+    const categories = await live('categories')
     const books = (await db.books.toArray()).filter((b) => b.deletedAt === null)
     let next = books.filter((b) => b.placeId === null).reduce((m, b) => Math.max(m, b.position + 1), 0)
     for (const b of books) {
       const patch: Record<string, unknown> = {}
       if (b.placeId && !places.has(b.placeId)) Object.assign(patch, { placeId: null, position: next++, row: 0 })
       if (b.seriesId && !series.has(b.seriesId)) Object.assign(patch, { seriesId: null, seriesNo: null })
+      if (b.categoryId && !categories.has(b.categoryId)) Object.assign(patch, { categoryId: null })
       if (Object.keys(patch).length) {
         await db.books.update(b.id, { ...patch, updatedAt: now })
         fixed++

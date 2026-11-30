@@ -142,7 +142,7 @@ export function readRecommend(raw: unknown, input: RecommendInput): AiPick[] {
   for (const r of Array.isArray(rows) ? rows : []) {
     // รับรหัสที่ AI เขียนเพี้ยนเล็กน้อยด้วย เช่น "B3" "b 3" "3" "b3 | ชื่อเรื่อง"
     const text = String((r as { book?: unknown })?.book ?? '').trim().toLowerCase()
-    const num = /^(?:b\s*)?(\d+)\b/.exec(text)?.[1]
+    const num = /^(?:b\s*)?(\d+)\s*(?:$|\|)/.exec(text)?.[1]
     const bookId = input.bookIds.get(text) ?? (num ? input.bookIds.get(`b${Number(num)}`) : undefined)
     const reason = String((r as { reason?: unknown })?.reason ?? '').replace(/\s+/g, ' ').trim().slice(0, 260)
     if (!bookId || !reason || out.some((p) => p.bookId === bookId)) continue
