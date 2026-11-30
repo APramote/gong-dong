@@ -9,7 +9,7 @@ import { PlaceSelect } from '../components/PlaceSelect'
 import { CategorySelect } from '../components/CategorySelect'
 import { SeriesSelect } from '../components/SeriesSelect'
 import { QuoteSection } from '../components/QuoteSection'
-import { AiBadge } from '../components/AiBadge'
+import { AiBadge, AiFilledMark, aiFilled } from '../components/AiBadge'
 import { needsInfo } from '../lib/infoJob'
 import { makeCover } from '../lib/aiCover'
 import type { AiField } from '../db/types'
@@ -67,6 +67,7 @@ export function BookFormPage() {
   /** ชื่อเรื่องที่ AI หาข้อมูลให้ในฟอร์มนี้แล้ว (จดลงเล่มตอนบันทึก) */
   const aiChecked = useRef('')
   const aiFound = useRef(true)
+  const aiDidFill = useRef(false)
   // ช่องราคาเก็บข้อความที่พิมพ์ไว้ (เช่น "250." ระหว่างพิมพ์) แยกจากตัวเลขในฟอร์ม
   const [priceText, setPriceText] = useState('')
   const [collectorOpen, setCollectorOpen] = useState(false)
@@ -240,6 +241,7 @@ export function BookFormPage() {
     if (id) await repo.updateBook(id, input)
     // AI หาข้อมูลของเล่มนี้ในฟอร์มแล้ว: จดไว้ ปุ่มหาข้อมูลหลายเล่มจะไม่ถามซ้ำ
     if (aiChecked.current === title) await repo.markInfoChecked(bookId, aiFound.current)
+    if (aiDidFill.current) await repo.markAiFilled(bookId)
     // ปกจำลองมีชื่อเรื่องอยู่ในรูป: แก้ชื่อหรือผู้แต่งแล้ว วาดใหม่ให้ตรง
     let cover = newCover
     const coverText = `${title}|${input.authors}`
@@ -375,6 +377,7 @@ export function BookFormPage() {
         }
       }
       const n = fillEmpty({ ...rest, isbn: normalizeIsbn(isbn) ?? '', ...(aiColor && { spineColor: aiColor }) }) + extra
+      if (n) aiDidFill.current = true
       if (made.length) setForm((f) => ({ ...f, aiFields: [...new Set([...(f.aiFields ?? []), ...made])] }))
       setAiMsg({ ok: true, text: n ? t.book.aiFilled(n) + (made.length ? ` ${t.book.aiMade}` : '') : t.book.aiNothingNew })
     } catch (e) {
@@ -482,6 +485,11 @@ export function BookFormPage() {
               {live.infoNotFound && needsInfo(live) && (
                 <p className="muted book-view-facts info-not-found">
                   <AiBadge /> {t.book.infoNotFound}
+                </p>
+              )}
+              {aiFilled(live) && (
+                <p className="muted book-view-facts">
+                  <AiFilledMark /> {t.book.aiFilledNote}
                 </p>
               )}
               {live.currentPage ? <p className="muted book-view-facts">{t.library.page(live.currentPage, live.pages)}</p> : null}

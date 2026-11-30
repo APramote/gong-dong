@@ -21,7 +21,7 @@ const MAX_ESTIMATE_MINUTES = 180
 const alive = <T extends SyncFields>(rows: T[]) => rows.filter((r) => r.deletedAt === null)
 
 /** ฟิลด์ที่ระบบจัดการเอง ฟอร์มแก้ไขไม่ได้ */
-type SystemFields = 'position' | 'takenAt' | 'takenFrom' | 'finishedAt' | 'row' | 'rating' | 'infoCheckedAt' | 'infoNotFound'
+type SystemFields = 'position' | 'takenAt' | 'takenFrom' | 'finishedAt' | 'row' | 'rating' | 'infoCheckedAt' | 'infoNotFound' | 'aiFilled'
 export type BookInput = Omit<Book, keyof SyncFields | SystemFields>
 
 /** ข้อมูลหนังสือที่หามาได้ (จาก AI ค้นเว็บ) */
@@ -672,9 +672,42 @@ export function createRepo(db: GongDongDB = defaultDb) {
         if (!b.spineColor && info.coverColor && /^#[0-9a-f]{6}$/i.test(info.coverColor)) patch.spineColor = info.coverColor
         const n = Object.keys(patch).length
         if (ai.size !== (b.aiFields?.length ?? 0)) patch.aiFields = [...ai]
+        if ((Object.keys(patch).length || info.coverAi) && !b.aiFilled) patch.aiFilled = true
         if (Object.keys(patch).length) await db.books.update(id, { ...patch, updatedAt: Date.now() })
         return n + (info.coverAi ? 1 : 0)
       })
+    },
+
+    /** จดว่า AI เติมข้อมูลให้เล่มนี้ (จากปุ่ม AI ในฟอร์ม) */
+    async markAiFilled(id: string): Promise<void> {
+      await db.books.where('id').equals(id).modify((b) => {
+        if (b.deletedAt !== null || b.aiFilled) return
+        b.aiFilled = true
+        b.updatedAt = Date.now()
+      })
+    },
+
+    /**
+     * เล่มที่ AI เติมข้อมูลไว้ก่อนมีเครื่องหมายนี้: ดูจากบันทึกเดิม
+     * - เล่มที่จดว่าหาแล้วและเจอ
+     * - เล่มในบันทึกของเครื่องนี้ (รุ่นก่อน) ที่ถูกแก้ครั้งสุดท้ายตรงกับเวลาที่ AI หา แปลว่า AI เติมให้
+     * คืนจำนวนเล่มที่ติดเครื่องหมาย
+     */
+    async backfillAiFilled(checked: Record<string, number>): Promise<number> {
+      const now = Date.now()
+      return db.books
+        .filter((b) => {
+          if (b.deletedAt !== null || b.aiFilled) return false
+          if ((b.infoCheckedAt ?? 0) > 0) return !b.infoNotFound
+          const at = checked[b.id]
+          return Boolean(at && b.updatedAt >= at - 10000 && b.updatedAt <= at + 5000)
+        })
+        .modify((b) => {
+          b.aiFilled = true
+          // เล่มจากบันทึกของเครื่อง: ย้ายเวลาที่หามาไว้ที่เล่ม จะได้ไม่ถูกถามซ้ำ
+          if (!b.infoCheckedAt && checked[b.id]) b.infoCheckedAt = checked[b.id]
+          b.updatedAt = now
+        })
     },
 
     /** จดว่า AI หาข้อมูลของเล่มนี้แล้ว (ซิงก์ไปเครื่องอื่นด้วย เครื่องอื่นจะไม่ถามซ้ำ) */
@@ -810,6 +843,7 @@ export function createRepo(db: GongDongDB = defaultDb) {
             if (!cur[k] && o[k]) cur[k] = o[k]
           if (!cur.format && o.format) cur.format = o.format
           if ((o.infoCheckedAt ?? 0) > (cur.infoCheckedAt ?? 0)) cur.infoCheckedAt = o.infoCheckedAt
+          if (o.aiFilled) cur.aiFilled = true
           for (const k of ['pages', 'categoryId', 'rating', 'price'] as const) if (!cur[k] && o[k]) (cur[k] as unknown) = o[k]
           if (!cur.signed && o.signed) cur.signed = true
           if (!cur.blurb && o.blurb) {

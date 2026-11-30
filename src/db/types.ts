@@ -77,6 +77,8 @@ export interface Book extends SyncFields {
   infoCheckedAt?: number
   /** AI หาข้อมูลของเล่มนี้แล้วไม่เจอ (แสดงในข้อมูลของเล่ม) — หาเจอภายหลังหรือแก้ชื่อเรื่องแล้วล้างค่า */
   infoNotFound?: boolean
+  /** AI เคยเติมข้อมูลให้เล่มนี้ (ทั้งที่ค้นเจอและที่แต่งเอง) ใช้แสดงเครื่องหมายในรายการ */
+  aiFilled?: boolean
 }
 
 export type BookFormat = '' | 'hardcover' | 'paperback'

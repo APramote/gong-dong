@@ -4,7 +4,7 @@ import type { Book } from '../db/types'
 import { t } from '../th'
 import { CoverThumb } from './Cover'
 import { ratingText } from './Rating'
-import { AiBadge } from './AiBadge'
+import { AiBadge, AiFilledMark, aiFilled } from './AiBadge'
 import { useCategoryNames } from '../lib/categoryNames'
 import { languageName, languageOf } from '../lib/language'
 
@@ -57,7 +57,8 @@ export const BookRow = memo(function BookRow({
   )
   // ที่เก็บและหมวดอยู่บรรทัดเดียวกัน: ที่เก็บมีหมุด หมวดเป็นป้ายสี
   const lang = languageName(languageOf(book))
-  const where = (place || categoryName || lang) && (
+  const byAi = aiFilled(book)
+  const where = (place || categoryName || lang || byAi) && (
     <span className="row-tags">
       {place && (
         <span className="row-place">
@@ -72,6 +73,7 @@ export const BookRow = memo(function BookRow({
       )}
       {/* ภาษา: ป้ายขอบเส้น แยกจากป้ายหมวดที่มีสีพื้น */}
       {lang && <span className={`lang-chip lang-${languageOf(book)}`}>{lang}</span>}
+      {byAi && <AiFilledMark />}
     </span>
   )
   const more = detail && (

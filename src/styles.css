@@ -2741,6 +2741,12 @@ body.no-scroll {
   line-height: 1.5;
   vertical-align: middle;
 }
+.ai-filled {
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent);
+  vertical-align: middle;
+}
 .row-blurb .ai-badge {
   margin-left: 0;
 }

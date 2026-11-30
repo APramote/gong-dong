@@ -711,3 +711,29 @@ test('AI หาไม่เจอ: จดไว้ที่เล่ม หา�
   await repo.updateBook(id, { ...emptyBook, title: 'ชื่อที่ถูก' })
   expect((await repo.getBook(id))!.infoNotFound).toBe(false)
 })
+
+test('เครื่องหมาย AI เติมข้อมูล: ติดเมื่อ AI เติมได้ ไม่ติดเมื่อไม่มีอะไรใหม่ อยู่ต่อแม้แก้เล่ม', async () => {
+  const id = await repo.addBook({ ...emptyBook, title: 'เล่มหนึ่ง', authors: 'ก' })
+  expect(await repo.fillBook(id, { authors: 'ข' })).toBe(0)
+  expect((await repo.getBook(id))!.aiFilled).toBeFalsy()
+  expect(await repo.fillBook(id, { publisher: 'สำนักพิมพ์' })).toBe(1)
+  expect((await repo.getBook(id))!.aiFilled).toBe(true)
+  await repo.updateBook(id, { ...emptyBook, title: 'ชื่อใหม่' })
+  expect((await repo.getBook(id))!.aiFilled).toBe(true)
+})
+
+test('เล่มที่ AI เติมไว้ก่อนมีเครื่องหมาย: ติดให้จากบันทึกเดิม', async () => {
+  const found = await repo.addBook({ ...emptyBook, title: 'เจอ' })
+  await repo.markInfoChecked(found, true)
+  const missing = await repo.addBook({ ...emptyBook, title: 'ไม่เจอ' })
+  await repo.markInfoChecked(missing, false)
+  const legacy = await repo.addBook({ ...emptyBook, title: 'รุ่นก่อน' })
+  const untouched = await repo.addBook({ ...emptyBook, title: 'ไม่ได้เติม' })
+  const at = (await repo.getBook(legacy))!.updatedAt + 50
+  expect(await repo.backfillAiFilled({ [legacy]: at, [untouched]: at + 3600000 })).toBe(2)
+  expect((await repo.getBook(found))!.aiFilled).toBe(true)
+  expect((await repo.getBook(legacy))!.aiFilled).toBe(true)
+  expect((await repo.getBook(legacy))!.infoCheckedAt).toBe(at)
+  expect((await repo.getBook(missing))!.aiFilled).toBeFalsy()
+  expect((await repo.getBook(untouched))!.aiFilled).toBeFalsy()
+})
