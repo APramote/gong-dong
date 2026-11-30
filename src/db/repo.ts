@@ -21,7 +21,7 @@ const MAX_ESTIMATE_MINUTES = 180
 const alive = <T extends SyncFields>(rows: T[]) => rows.filter((r) => r.deletedAt === null)
 
 /** ฟิลด์ที่ระบบจัดการเอง ฟอร์มแก้ไขไม่ได้ */
-type SystemFields = 'position' | 'takenAt' | 'takenFrom' | 'finishedAt' | 'row' | 'rating'
+type SystemFields = 'position' | 'takenAt' | 'takenFrom' | 'finishedAt' | 'row' | 'rating' | 'infoCheckedAt'
 export type BookInput = Omit<Book, keyof SyncFields | SystemFields>
 
 /** ข้อมูลหนังสือที่หามาได้ (จาก AI ค้นเว็บ) */
@@ -413,6 +413,8 @@ export function createRepo(db: GongDongDB = defaultDb) {
         // ฟอร์มอาจถือค่าเก่าอยู่ ใช้ค่าในฐานข้อมูลเสมอ
         takenAt: old.takenAt ?? null,
         takenFrom: old.takenFrom ?? null,
+        // แก้ชื่อเรื่องแล้ว: ผลที่ AI เคยหาเป็นของชื่อเดิม ให้หาใหม่ได้
+        ...(old.infoCheckedAt && old.title.trim() !== input.title.trim() && { infoCheckedAt: 0 }),
         updatedAt: Date.now(),
       })
     },
@@ -675,6 +677,16 @@ export function createRepo(db: GongDongDB = defaultDb) {
       })
     },
 
+    /** จดว่า AI หาข้อมูลของเล่มนี้แล้ว (ซิงก์ไปเครื่องอื่นด้วย เครื่องอื่นจะไม่ถามซ้ำ) */
+    async markInfoChecked(id: string): Promise<void> {
+      const now = Date.now()
+      await db.books.where('id').equals(id).modify((b) => {
+        if (b.deletedAt !== null) return
+        b.infoCheckedAt = now
+        b.updatedAt = now
+      })
+    },
+
     /** ให้คะแนน: 1..5 = ดาว, -1..-5 = มะเขือ, 0 = ล้างคะแนน */
     async setRating(id: string, rating: number): Promise<void> {
       const value = Math.max(-5, Math.min(5, Math.trunc(rating) || 0))
@@ -796,6 +808,7 @@ export function createRepo(db: GongDongDB = defaultDb) {
           for (const k of ['authors', 'publisher', 'year', 'isbn', 'synopsis', 'reviewSummary', 'note', 'spineColor', 'edition', 'condition', 'boughtAt', 'boughtFrom', 'language', 'translator', 'originalTitle'] as const)
             if (!cur[k] && o[k]) cur[k] = o[k]
           if (!cur.format && o.format) cur.format = o.format
+          if ((o.infoCheckedAt ?? 0) > (cur.infoCheckedAt ?? 0)) cur.infoCheckedAt = o.infoCheckedAt
           for (const k of ['pages', 'categoryId', 'rating', 'price'] as const) if (!cur[k] && o[k]) (cur[k] as unknown) = o[k]
           if (!cur.signed && o.signed) cur.signed = true
           if (!cur.blurb && o.blurb) {

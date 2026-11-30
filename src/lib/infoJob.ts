@@ -11,11 +11,12 @@ import { t } from '../th'
 export const needsInfo = (b: Book) => !b.authors || !b.publisher || !b.year || !b.pages || !b.synopsis
 
 /**
- * เล่มที่หาไปแล้วเมื่อไม่นาน (จำไว้ในเครื่องนี้ 30 วัน): AI หาได้ไม่ครบทุกช่องก็ไม่ถามซ้ำทุกรอบ
- * ถ้าผู้ใช้แก้เล่มนั้นหลังจากหา (updatedAt ใหม่กว่า) ถือว่าหาใหม่ได้
+ * เล่มที่หาไปแล้วเมื่อไม่นาน: AI หาได้ไม่ครบทุกช่องก็ไม่ถามซ้ำทุกรอบ
+ * จดไว้ที่ตัวหนังสือ (infoCheckedAt ซิงก์ข้ามเครื่อง แก้อย่างอื่นของเล่มก็ไม่ลืม แก้ชื่อเรื่องจึงหาใหม่ได้)
+ * ส่วนที่จำในเครื่องนี้เป็นของรุ่นก่อน ยังอ่านไว้ให้เล่มที่เคยหาไปแล้วไม่ถูกถามซ้ำ
  */
 const CHECKED_KEY = 'gong-dong.infoChecked'
-const CHECK_DAYS = 30
+export const CHECK_DAYS = 90
 export function loadChecked(): Record<string, number> {
   try {
     const o = JSON.parse(localStorage.getItem(CHECKED_KEY) ?? '{}')
@@ -36,8 +37,10 @@ function markChecked(id: string) {
   }
 }
 export const recentlyChecked = (b: Book, checked: Record<string, number>) => {
+  const cutoff = Date.now() - CHECK_DAYS * 86400000
+  if ((b.infoCheckedAt ?? 0) > cutoff) return true
   const at = checked[b.id]
-  return Boolean(at && at > Date.now() - CHECK_DAYS * 86400000 && b.updatedAt <= at + 5000)
+  return Boolean(at && at > cutoff && b.updatedAt <= at + 5000)
 }
 
 /**
@@ -161,6 +164,7 @@ async function run(ids: string[]) {
           else nothing++
         }
         // จำว่าหาเล่มนี้แล้วหลังบันทึกสำเร็จเท่านั้น (บันทึกพลาดจะได้ลองใหม่รอบหน้า)
+        await repo.markInfoChecked(id)
         markChecked(id)
         errorsInRow = 0
       } catch (e) {

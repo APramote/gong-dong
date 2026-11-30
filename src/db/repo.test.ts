@@ -690,3 +690,13 @@ test('รวมเล่มซ้ำ: เลขเล่มของอีกช
   expect(await repo.mergeBooks(keep, [third])).toBe(0)
   expect((await repo.listBooks()).map((b) => b.id)).toEqual([third])
 })
+
+test('จดว่า AI หาข้อมูลแล้ว: อยู่กับเล่มแม้แก้ช่องอื่น แก้ชื่อเรื่องแล้วล้าง', async () => {
+  const id = await repo.addBook({ ...emptyBook, title: 'เล่มหนึ่ง' })
+  await repo.markInfoChecked(id)
+  expect((await repo.getBook(id))!.infoCheckedAt).toBeGreaterThan(0)
+  await repo.updateBook(id, { ...emptyBook, title: 'เล่มหนึ่ง', authors: 'ผู้แต่ง' })
+  expect((await repo.getBook(id))!.infoCheckedAt).toBeGreaterThan(0)
+  await repo.updateBook(id, { ...emptyBook, title: 'ชื่อใหม่' })
+  expect((await repo.getBook(id))!.infoCheckedAt).toBe(0)
+})

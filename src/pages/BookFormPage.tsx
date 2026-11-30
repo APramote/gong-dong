@@ -63,6 +63,8 @@ export function BookFormPage() {
   const [tagsText, setTagsText] = useState('')
   /** ชื่อเรื่องและผู้แต่งที่อยู่ในรูปปกจำลอง (ถ้ามี) ใช้ดูว่าต้องวาดใหม่ตอนบันทึกหรือไม่ */
   const aiCoverText = useRef('')
+  /** ชื่อเรื่องที่ AI หาข้อมูลให้ในฟอร์มนี้แล้ว (จดลงเล่มตอนบันทึก) */
+  const aiChecked = useRef('')
   // ช่องราคาเก็บข้อความที่พิมพ์ไว้ (เช่น "250." ระหว่างพิมพ์) แยกจากตัวเลขในฟอร์ม
   const [priceText, setPriceText] = useState('')
   const [collectorOpen, setCollectorOpen] = useState(false)
@@ -234,6 +236,8 @@ export function BookFormPage() {
     }
     const bookId = id ?? (await repo.addBook(input))
     if (id) await repo.updateBook(id, input)
+    // AI หาข้อมูลของเล่มนี้ในฟอร์มแล้ว: จดไว้ ปุ่มหาข้อมูลหลายเล่มจะไม่ถามซ้ำ
+    if (aiChecked.current === title) await repo.markInfoChecked(bookId)
     // ปกจำลองมีชื่อเรื่องอยู่ในรูป: แก้ชื่อหรือผู้แต่งแล้ว วาดใหม่ให้ตรง
     let cover = newCover
     const coverText = `${title}|${input.authors}`
@@ -343,6 +347,7 @@ export function BookFormPage() {
     setAiMsg(null)
     try {
       const r = await enrich(form)
+      aiChecked.current = form.title.trim()
       if (!r.found) return setAiMsg({ ok: false, text: t.book.aiNotFound })
       const { found: _f, isbn, category, blurbAi, tags, coverColor: aiColor, ...rest } = r
       if (category && !form.categoryId) setCatSuggestion(category)

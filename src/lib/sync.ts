@@ -116,6 +116,7 @@ const CLEAN: Record<TableName, (r: Record<string, unknown>) => Record<string, un
     translator: str(r.translator),
     originalTitle: str(r.originalTitle),
     format: oneOf(r.format, ['', 'hardcover', 'paperback'] as const, ''),
+    ...((num(r.infoCheckedAt) ?? 0) > 0 && { infoCheckedAt: num(r.infoCheckedAt)! }),
   }),
   bookcases: (r) => ({
     name: str(r.name),
