@@ -33,6 +33,9 @@ export const t = {
     done: 'อ่านจบ',
     dropped: 'เลิกอ่าน',
   } satisfies Record<ReadingStatus, string>,
+  /** วางคืนแล้วแต่ยังอ่านไม่จบ */
+  statusPaused: 'อ่านค้างไว้',
+  statusBoth: 'กำลังอ่าน · อ่านค้างไว้',
 
   kind: {
     shelf: 'ชั้นวาง',

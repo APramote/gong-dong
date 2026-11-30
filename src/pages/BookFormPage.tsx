@@ -21,6 +21,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { buildSuggestPrompt, readSuggestion, suggestSchema, type Suggestion } from '../lib/suggest'
 import { timeAgo } from '../lib/stats'
 import { placeLabel } from '../placeLabel'
+import { shownStatus, statusLabel } from '../lib/status'
 import { resizeImage, COVER_QUALITY, COVER_SIDE } from '../lib/image'
 import { lookupIsbnStatus, normalizeIsbn } from '../lib/isbn'
 import { aiOn, aiReady, askJson, askJsonWeb, enrich } from '../lib/ai'
@@ -467,7 +468,7 @@ export function BookFormPage() {
                 {live.takenAt ? t.library.inHand : (viewPlace && placeLabel(viewPlace, bookcases)) || t.library.noPlace}
               </p>
               <p className="book-view-chips">
-                <span className={`status status-${live.status}`}>{t.status[live.status]}</span>
+                <span className={`status status-${shownStatus(live)}`}>{statusLabel(live)}</span>
                 {viewCategory && (
                   <span className="cat-chip" style={{ '--hue': categoryHue(viewCategory) } as CSSProperties}>
                     {viewCategory}
@@ -644,7 +645,8 @@ export function BookFormPage() {
           >
             {Object.entries(t.status).map(([k, v]) => (
               <option key={k} value={k}>
-                {v}
+                {/* เล่มที่ไม่ได้อยู่ในมือ: "กำลังอ่าน" คืออ่านค้างไว้ */}
+                {k === 'reading' && !live?.takenAt ? t.statusPaused : v}
               </option>
             ))}
           </select>

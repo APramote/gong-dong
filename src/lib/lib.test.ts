@@ -295,7 +295,7 @@ test('สถิติ dashboard: วันต่อเนื่อง ช่ว�
   expect(d.byHour[7]).toBe(10)
   expect(d.avgPages).toBe(30)
   expect(d.monthly.at(-1)).toMatchObject({ finished: 1, added: 1 })
-  expect(d.status).toEqual({ dong: 2, reading: 1, done: 1, dropped: 0 })
+  expect(d.status).toEqual({ dong: 2, reading: 0, paused: 1, done: 1, dropped: 0 })
   expect(d.categories[0]).toEqual({ name: 'นิยาย', count: 2 })
   expect(d.oldestDong?.id).toBe('b')
   expect(d.shortestDong?.id).toBe('c')

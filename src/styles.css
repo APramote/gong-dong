@@ -1190,6 +1190,13 @@ input[type='color'] {
   border-color: var(--accent);
   background: var(--accent);
 }
+.status-paused {
+  color: var(--accent);
+}
+.status-paused::before {
+  border-color: var(--accent);
+  background: linear-gradient(90deg, var(--accent) 50%, transparent 50%);
+}
 .status-done::before {
   background: var(--muted);
 }

@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { repo } from '../db/repo'
 import type { Book, ReadingStatus } from '../db/types'
+import { STATUS_ORDER, shownStatus, statusName, type ShownStatus } from '../lib/status'
 import { BookRow } from '../components/BookRow'
 import { CoverThumb } from '../components/Cover'
 import { placeGroups, placeLabel } from '../placeLabel'
@@ -30,11 +31,11 @@ const RATING_FILTERS: Record<string, (r: number) => boolean> = {
 }
 const VIEW_KEY = 'gong-dong.libraryView'
 const FILTER_KEY = 'gong-dong.libraryFilter'
-const STATUSES = ['dong', 'reading', 'done', 'dropped']
+const STATUSES: string[] = STATUS_ORDER
 /** ตัวกรองที่จำไว้ (เฉพาะค่าที่รูปแบบถูกต้อง) */
 function saved(): {
   query?: string
-  status?: ReadingStatus
+  status?: ShownStatus
   placeId?: string
   rating?: string
   lang?: string
@@ -44,7 +45,7 @@ function saved(): {
     const o = JSON.parse(sessionStorage.getItem(FILTER_KEY) ?? '{}') as Record<string, unknown>
     return {
       query: typeof o.query === 'string' ? o.query : undefined,
-      status: STATUSES.includes(o.status as string) ? (o.status as ReadingStatus) : undefined,
+      status: STATUSES.includes(o.status as string) ? (o.status as ShownStatus) : undefined,
       placeId: typeof o.placeId === 'string' ? o.placeId : undefined,
       rating: typeof o.rating === 'string' && o.rating in RATING_FILTERS ? o.rating : undefined,
       lang: typeof o.lang === 'string' ? o.lang : undefined,
@@ -78,7 +79,7 @@ export function LibraryPage() {
   const deferredQuery = useDeferredValue(query)
   /** แสดงทีละหน้า คลังหลายพันเล่มไม่ต้องวาดทุกแถวพร้อมกัน */
   const [limit, setLimit] = useState(PAGE)
-  const [status, setStatus] = useState<ReadingStatus | ''>(() => saved().status ?? '')
+  const [status, setStatus] = useState<ShownStatus | ''>(() => saved().status ?? '')
   const [placeId, setPlaceId] = useState(() => saved().placeId ?? '')
   const [rating, setRating] = useState(() => saved().rating ?? '')
   // ตัวกรองภาษา: ใช้ภาษาที่ระบุไว้ หรือที่เดาจากชื่อเรื่อง ('none' = ระบุไม่ได้)
@@ -179,7 +180,7 @@ export function LibraryPage() {
     const q = deferredQuery.trim().toLowerCase()
     return {
       category: (b: Book) => (!categoryId ? true : categoryId === NO_CATEGORY ? !b.categoryId : b.categoryId === categoryId),
-      status: (b: Book) => !status || b.status === status,
+      status: (b: Book) => !status || shownStatus(b) === status,
       rating: (b: Book) => RATING_FILTERS[rating]?.(b.rating ?? 0) ?? true,
       lang: (b: Book) => !lang || (lang === 'none' ? !languageOf(b) : languageOf(b) === lang),
       tags: (b: Book) => tags.every((x) => b.tags.some((y) => y.toLowerCase() === x.toLowerCase())),
@@ -217,7 +218,7 @@ export function LibraryPage() {
         else tagMap.set(k, { name: x, n: 1 })
       }
     return {
-      status: count(pool('status'), (b) => b.status),
+      status: count(pool('status'), (b) => shownStatus(b)),
       place: count(pool('place'), (b) => (b.takenAt ? IN_HAND : b.placeId || NO_PLACE)),
       category: count(pool('category'), (b) => b.categoryId || NO_CATEGORY),
       lang: count(pool('lang'), (b) => languageOf(b) || 'none'),
@@ -283,7 +284,9 @@ export function LibraryPage() {
             ? target === NO_SERIES
               ? ''
               : (seriesList.find((x) => x.id === target)?.name ?? '')
-            : t.status[target as ReadingStatus]
+            : target === 'reading'
+              ? t.statusBoth
+              : t.status[target as ReadingStatus]
     // ทำกับหลายเล่มพร้อมกันและย้อนกลับไม่ได้ ถามก่อนเสมอ
     if (!confirm(t.library.confirmBulk[bulk](n, name))) return
     setApplying(true)
@@ -433,12 +436,12 @@ export function LibraryPage() {
         <select
           aria-label={t.book.status}
           value={status}
-          onChange={(e) => setStatus(e.target.value as ReadingStatus | '')}
+          onChange={(e) => setStatus(e.target.value as ShownStatus | '')}
         >
           <option value="">{t.library.allStatus}</option>
-          {Object.entries(t.status).filter(([k]) => has(facets.status, k, status)).map(([k, v]) => (
+          {STATUS_ORDER.filter((k) => has(facets.status, k, status)).map((k) => (
             <option key={k} value={k}>
-              {v}
+              {statusName(k)}
               {n(facets.status, k)}
             </option>
           ))}
@@ -685,7 +688,7 @@ export function LibraryPage() {
                 {bulk === 'status' &&
                   Object.entries(t.status).map(([k, v]) => (
                     <option key={k} value={k}>
-                      {v}
+                      {k === 'reading' ? t.statusBoth : v}
                     </option>
                   ))}
               </select>

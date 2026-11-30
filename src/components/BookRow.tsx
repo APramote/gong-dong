@@ -7,6 +7,7 @@ import { ratingText } from './Rating'
 import { AiBadge, AiFilledMark, aiFilled } from './AiBadge'
 import { useCategoryNames } from '../lib/categoryNames'
 import { languageName, languageOf } from '../lib/language'
+import { shownStatus, statusLabel } from '../lib/status'
 
 /** สีประจำหมวด: คิดจากชื่อ หมวดเดียวกันได้สีเดียวกันเสมอ (ค่าสี 0-359) */
 export function categoryHue(name: string): number {
@@ -100,7 +101,7 @@ export const BookRow = memo(function BookRow({
             {where}
             {more}
           </span>
-          <span className={`status status-${book.status}`}>{t.status[book.status]}</span>
+          <span className={`status status-${shownStatus(book)}`}>{statusLabel(book)}</span>
         </label>
       </li>
     )
@@ -113,7 +114,7 @@ export const BookRow = memo(function BookRow({
         {where}
         {more}
       </Link>
-      <span className={`status status-${book.status}`}>{t.status[book.status]}</span>
+      <span className={`status status-${shownStatus(book)}`}>{statusLabel(book)}</span>
       {actions}
     </li>
   )

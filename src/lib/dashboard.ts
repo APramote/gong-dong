@@ -34,7 +34,8 @@ export interface Dashboard {
   avgPages: number
   /** 12 เดือนล่าสุด: อ่านจบ และเพิ่มเข้าคลัง */
   monthly: { month: string; finished: number; added: number }[]
-  status: { dong: number; reading: number; done: number; dropped: number }
+  /** reading = หยิบออกไปอยู่ในมือ · paused = วางคืนแล้วยังอ่านไม่จบ */
+  status: { dong: number; reading: number; paused: number; done: number; dropped: number }
   /** หมวดที่มีหนังสือมากที่สุด 8 อันดับ ที่เหลือรวมเป็น "อื่น ๆ" */
   categories: { name: string; count: number }[]
   finishedYear: number
@@ -140,7 +141,8 @@ export function dashboard(
     monthly,
     status: {
       dong: books.filter((b) => b.status === 'dong').length,
-      reading: books.filter((b) => b.status === 'reading').length,
+      reading: books.filter((b) => b.status === 'reading' && b.takenAt).length,
+      paused: books.filter((b) => b.status === 'reading' && !b.takenAt).length,
       done: books.filter((b) => b.status === 'done').length,
       dropped: books.filter((b) => b.status === 'dropped').length,
     },
