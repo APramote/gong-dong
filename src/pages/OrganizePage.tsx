@@ -25,8 +25,7 @@ import {
   readCategories,
   ruleAdvice,
   type OrganizeMode,
-  type OrganizePlan,
-} from '../lib/organize'
+  type OrganizePlan, followSeries } from '../lib/organize'
 import { placeGroups, placeLabel } from '../placeLabel'
 import { useLeaveGuard } from '../components/useLeaveGuard'
 import { Ring } from '../components/Ring'
@@ -415,7 +414,8 @@ export function OrganizePage() {
           if (unplacedOnly) {
             const unplaced = new Set(useBooks.filter((b) => !b.placeId && !b.takenAt).map((b) => b.id))
             // คำสรุปและคำแนะนำของ AI พูดถึงทั้งคลัง ไม่ตรงกับแผนที่วางเฉพาะเล่มที่ยังไม่มีที่ จึงไม่แสดง
-            layout = { summary: '', tips: [], moves: layout.moves.filter((m) => unplaced.has(m.bookId)) }
+            // ชุดที่อยู่ในที่เก็บที่ไม่ได้เลือก: เล่มของชุดที่ยังไม่มีที่ ตามไปอยู่กับชุด (ไม่อย่างนั้นเล่มนั้นจะไม่ได้ข้อเสนอเลย)
+            layout = { summary: '', tips: [], moves: [...layout.moves.filter((m) => unplaced.has(m.bookId)), ...followSeries(all, seriesOutside, seriesName)] }
           }
           setPlannedCats(categoryOf)
         } catch (e) {

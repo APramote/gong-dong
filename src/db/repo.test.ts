@@ -771,3 +771,20 @@ test('ผลจากการตรวจ: วางคืนเล่มที
   await repo.returnBook(dong, { placeId: null, page: 12, minutes: null, finished: false })
   expect((await repo.getBook(dong))!.status).toBe('reading')
 })
+
+test('เวลาที่จับค้างไว้จากรุ่นเก่า: ใช้ครั้งเดียวตอนคั่นหน้า แล้วล้าง', async () => {
+  const db = new GongDongDB(`timer-${n++}`)
+  const repo = createRepo(db)
+  const id = await repo.addBook({ ...emptyBook, title: 'จับเวลาค้าง', pages: 200 })
+  await repo.takeBook(id)
+  const carry = (await repo.openSession(id))!
+  await db.sessions.update(carry.id, { timerMs: 25 * 60000 })
+  await repo.checkIn(id, { page: 30, minutes: null })
+  await repo.checkIn(id, { page: 50, minutes: null })
+  const reads = (await repo.sessionsFor(id)).filter((r) => r.kind === 'read').sort((a, b) => a.endPage! - b.endPage!)
+  expect(reads.map((r) => [r.minutes, r.estimated ?? false])).toEqual([
+    [25, false],
+    [17, true], // ประมาณจากความเร็วอ่านจริงของรายการแรก (25 นาที 30 หน้า)
+  ])
+  expect((await repo.openSession(id))!).toMatchObject({ timerMs: 0, timerStartedAt: null })
+})

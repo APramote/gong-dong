@@ -5,7 +5,19 @@ import { t } from '../th'
  * ช่องเลือกแท็ก: พิมพ์เพื่อค้นหาแท็ก แล้วแตะหรือกด Enter เพื่อเพิ่มเป็นตัวกรอง
  * ไม่พิมพ์อะไร: แสดงแท็กที่ใช้มากที่สุดก่อน ลูกศรขึ้นลงเลื่อนตัวเลือก Esc ปิด
  */
-export function TagPicker({ tags, chosen, onPick }: { tags: { name: string; n: number }[]; chosen: string[]; onPick: (tag: string) => void }) {
+export function TagPicker({
+  tags,
+  all,
+  chosen,
+  onPick,
+}: {
+  /** แท็กที่เลือกได้ตอนนี้ (ผ่านตัวกรองอื่นแล้ว) */
+  tags: { name: string; n: number }[]
+  /** แท็กทั้งหมดในคลัง: ใช้บอกว่าแท็กที่พิมพ์มีอยู่จริงแต่ถูกตัวกรองอื่นตัดออก */
+  all?: string[]
+  chosen: string[]
+  onPick: (tag: string) => void
+}) {
   const [text, setText] = useState('')
   const [open, setOpen] = useState(false)
   // -1 = ยังไม่ได้เลื่อนเลือก (Enter ตอนช่องว่างจะไม่เพิ่มแท็กที่ไม่ได้ตั้งใจ)
@@ -95,7 +107,11 @@ export function TagPicker({ tags, chosen, onPick }: { tags: { name: string; n: n
           ))}
         </ul>
       )}
-      {open && text.trim() && matches.length === 0 && <p className="tag-options-empty muted" role="status">{t.library.tagNone}</p>}
+      {open && matches.length === 0 && (text.trim() || open) && (
+        <p className="tag-options-empty muted" role="status">
+          {!text.trim() ? t.library.tagsNoneLeft : all?.some((x) => x.toLowerCase().includes(text.trim().replace(/^#/, '').toLowerCase())) ? t.library.tagNoneHere : t.library.tagNone}
+        </p>
+      )}
     </div>
   )
 }

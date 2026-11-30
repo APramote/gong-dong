@@ -252,7 +252,8 @@ export function LibraryPage() {
   const has = (m: Map<string, number>, k: string, current: string) => Boolean(m.get(k)) || k === current
   const n = (m: Map<string, number>, k: string) => ` (${m.get(k) ?? 0})`
   // คลังมีแท็กไหม (ช่องหาแท็กยังอยู่แม้ตัวกรองตอนนี้ไม่เหลือแท็กให้เลือก)
-  const anyTags = useMemo(() => (books ?? []).some((b) => b.tags.length > 0), [books])
+  const allTags = useMemo(() => [...new Set((books ?? []).flatMap((b) => b.tags.map((x) => x.trim()).filter(Boolean)))], [books])
+  const anyTags = allTags.length > 0
 
   // เปลี่ยนเงื่อนไขค้นหาแล้วเริ่มแสดงหน้าแรกใหม่
   useEffect(() => setLimit(PAGE), [deferredQuery, status, placeId, categoryId, rating, lang, tags])
@@ -307,8 +308,15 @@ export function LibraryPage() {
             : target === 'reading'
               ? t.statusBoth
               : t.status[target as ReadingStatus]
+    // เปลี่ยนสถานะ: นับเฉพาะเล่มที่จะเปลี่ยนจริง ทุกเล่มเป็นสถานะนั้นอยู่แล้วก็บอกเลย ไม่ต้องถาม
+    const willChange = bulk === 'status' ? pickedShown.filter((b) => b.status !== target).length : n
+    if (willChange === 0) {
+      setMoveMsg(t.library.statusSame(name))
+      closeSelect()
+      return
+    }
     // ทำกับหลายเล่มพร้อมกันและย้อนกลับไม่ได้ ถามก่อนเสมอ
-    if (!confirm(t.library.confirmBulk[bulk](n, name))) return
+    if (!confirm(t.library.confirmBulk[bulk](willChange, name))) return
     setApplying(true)
     try {
       if (bulk === 'move') {
@@ -516,6 +524,7 @@ export function LibraryPage() {
           // พิมพ์เพื่อค้นหาแท็ก แล้วเลือกเพิ่มเป็นตัวกรองได้ทีละแท็ก
           <TagPicker
             tags={tagCounts}
+            all={allTags}
             chosen={tags}
             onPick={(v) => setTags((cur) => (cur.some((x) => x.toLowerCase() === v.toLowerCase()) ? cur : [...cur, v]))}
           />

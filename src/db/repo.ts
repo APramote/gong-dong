@@ -196,12 +196,22 @@ export function createRepo(db: GongDongDB = defaultDb) {
         updatedAt: now,
       })
     // ไม่มีอะไรให้บันทึก (หน้าไม่เพิ่ม ไม่ใส่เวลา): แค่แก้เลขหน้าถ้าเปลี่ยน ไม่สร้างรายการเปล่า
-    if (pages === 0 && !input.minutes) {
+    // เวลาที่จับค้างไว้จากรุ่นที่ยังมีนาฬิกาจับเวลา: ใช้ครั้งเดียวแทนค่าประมาณ แล้วล้าง (รอบที่ยังเดินค้างนับไม่เกิน 3 ชม.)
+    const carry = await openSession(id)
+    const left = carry ? carry.timerMs + (carry.timerStartedAt ? Math.min(now - carry.timerStartedAt, MAX_ESTIMATE_MINUTES * 60000) : 0) : 0
+    if (pages === 0 && !input.minutes && left === 0) {
       if (pageChanged) await setPage()
       return
     }
     let minutes = input.minutes
     let estimated = Boolean(input.minutes && input.estimated)
+    if (carry && left > 0) {
+      if (minutes === null || estimated) {
+        minutes = Math.min(720, Math.max(1, Math.round(left / 60000)))
+        estimated = false
+      }
+      await db.sessions.update(carry.id, { timerMs: 0, timerStartedAt: null, updatedAt: now })
+    }
     if (minutes === null && pages > 0) {
       const all = await db.sessions.toArray()
       minutes = Math.min(MAX_ESTIMATE_MINUTES, Math.max(1, Math.round(pages * pace(all))))

@@ -656,6 +656,23 @@ export function planMoves(
   }
 }
 
+/**
+ * เล่มที่ยังไม่มีที่เก็บ ซึ่งชุดของมันมีเล่มอยู่ในที่เก็บแล้ว: ให้ตามไปอยู่กับเล่มส่วนใหญ่ของชุด
+ * ใช้กับชุดที่อยู่ในที่เก็บที่ผู้ใช้ไม่ได้เลือกให้จัด (แผนหลักไม่แตะชุดนั้น แต่เล่มที่ยังไม่มีที่ควรได้ที่)
+ */
+export function followSeries(books: Book[], seriesIds: Set<string | null>, seriesName: Map<string, string> = new Map()): { bookId: string; toPlaceId: string; reason: string }[] {
+  const out: { bookId: string; toPlaceId: string; reason: string }[] = []
+  for (const sid of seriesIds) {
+    if (!sid) continue
+    const members = books.filter((b) => b.seriesId === sid && !b.deletedAt)
+    const at = members.filter((b) => b.placeId).map((b) => b.placeId!)
+    if (!at.length) continue
+    const anchor = mostCommon(at)
+    for (const b of members) if (!b.placeId && !b.takenAt) out.push({ bookId: b.id, toPlaceId: anchor, reason: R.series(seriesName.get(sid) || 'เดียวกัน') })
+  }
+  return out
+}
+
 function mostCommon(ids: string[]): string {
   const n = new Map<string, number>()
   for (const id of ids) n.set(id, (n.get(id) ?? 0) + 1)

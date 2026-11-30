@@ -885,3 +885,10 @@ test('จัดที่เก็บเฉพาะเล่มที่ยั�
   const moves = planMoves(raw, input, books, places, [], categoryOf, { mode: 'minimal', now, unplacedOnly: true, capacity }).moves
   expect(moves.map((m) => [m.bookId, m.toPlaceId]).sort()).toEqual([['loose', 'B'], ['s5', 'X'], ['t2', 'B']])
 })
+
+test('เล่มที่ยังไม่มีที่เก็บตามไปอยู่กับชุดของมัน แม้ชุดอยู่ในที่เก็บที่ไม่ได้เลือกให้จัด', async () => {
+  const { followSeries } = await import('./organize')
+  const bk = (id: string, o: object) => ({ id, deletedAt: null, takenAt: null, placeId: null, seriesId: null, ...o }) as never
+  const books = [bk('a1', { seriesId: 's', placeId: 'p1' }), bk('a2', { seriesId: 's', placeId: 'p1' }), bk('a3', { seriesId: 's', placeId: 'p2' }), bk('a4', { seriesId: 's' }), bk('a5', { seriesId: 's', takenAt: 5 }), bk('x', { seriesId: 'other' }), bk('y', {})]
+  expect(followSeries(books, new Set(['s', 'other', null]), new Map([['s', 'ไซอิ๋ว']]))).toEqual([{ bookId: 'a4', toPlaceId: 'p1', reason: 'ชุด ไซอิ๋ว อยู่ด้วยกัน' }])
+})

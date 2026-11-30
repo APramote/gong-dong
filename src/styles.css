@@ -1195,7 +1195,15 @@ input[type='color'] {
 .status-paused {
   color: var(--accent);
 }
+/* ป้ายนี้ยาวกว่าป้ายอื่น (มีเลขหน้า): ในแถวรายการให้ขึ้นสองบรรทัด ไม่เบียดชื่อเรื่อง */
+.row .status-paused {
+  max-width: 6.6em;
+  white-space: normal;
+  text-align: right;
+  line-height: 1.3;
+}
 .status-paused::before {
+  flex: none;
   border-color: var(--accent);
   background: linear-gradient(90deg, var(--accent) 50%, transparent 50%);
 }
