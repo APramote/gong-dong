@@ -1650,9 +1650,6 @@ details.more[open] {
   background: var(--surface);
   transition: border-color 0.3s;
 }
-.desk.is-running {
-  border-color: var(--accent);
-}
 .desk-top {
   display: flex;
   gap: 18px;
@@ -1684,43 +1681,20 @@ details.more[open] {
   margin: 4px 0;
   height: 5px;
 }
-.desk-clock {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding: 10px 0 0;
-  border-top: 1px solid var(--line);
+.return-origin {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  color: var(--text);
+  font-weight: 600;
 }
-.clock {
-  font-family: var(--serif);
-  font-size: 2.6rem;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
+.return-warn {
+  margin: 0;
+  color: var(--danger, #b3261e);
 }
-.clock-state {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--muted);
-}
-.pulse {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--accent);
-  animation: pulse 1.6s ease-in-out infinite;
-}
-@keyframes pulse {
-  50% {
-    opacity: 0.25;
-    transform: scale(0.8);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .pulse {
-    animation: none;
-  }
+.return-held {
+  margin: 0;
 }
 
 /* มือว่าง */

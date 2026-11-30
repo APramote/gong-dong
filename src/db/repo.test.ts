@@ -80,9 +80,6 @@ test('หยิบไปอ่านแล้ววางคืนที่อ�
   await repo.takeBook(id) // หยิบซ้ำไม่สร้างรายการใหม่
   expect(await repo.sessionsFor(id)).toHaveLength(1)
 
-  await repo.toggleTimer(id)
-  expect((await repo.openSession(id))!.timerStartedAt).not.toBeNull()
-
   await repo.returnBook(id, { placeId: box, page: 85, minutes: 40, finished: false })
   book = (await repo.getBook(id))!
   expect(book).toMatchObject({ takenAt: null, placeId: box, currentPage: 85, status: 'reading' })
@@ -374,23 +371,32 @@ test('คั่นหน้า: บันทึกการอ่านหลา
   expect((await repo.sessionsFor(id)).filter((r) => r.kind === 'carry')[0].endedAt).not.toBeNull()
 })
 
-test('คั่นหน้า: ใช้เวลาที่จับไว้ แล้วเริ่มนับใหม่', async () => {
-  const id = await repo.addBook({ ...emptyBook, title: 'จับเวลา', pages: 200 })
-  await repo.takeBook(id)
+test('วางคืน: เวลาอ่านที่แอปประเมินจดเป็นค่าประมาณ ที่ผู้ใช้แก้เองเป็นเวลาจริง แยกจากช่วงที่หยิบออกไป', async () => {
+  const id = await repo.addBook({ ...emptyBook, title: 'หยิบหลายวัน', pages: 200 })
   const start = Date.now()
   const clock = vi.spyOn(Date, 'now')
   try {
     clock.mockReturnValue(start)
-    await repo.toggleTimer(id)
-    clock.mockReturnValue(start + 12 * 60000) // อ่านไป 12 นาที นาฬิกายังเดินอยู่
-    await repo.checkIn(id, { page: 10, minutes: null })
+    await repo.takeBook(id)
+    clock.mockReturnValue(start + 3 * 86400000) // หยิบออกไปสามวัน
+    await repo.returnBook(id, { placeId: null, page: 40, minutes: 50, estimated: true, finished: false })
+    clock.mockReturnValue(start + 4 * 86400000)
+    await repo.takeBook(id)
+    clock.mockReturnValue(start + 5 * 86400000)
+    await repo.returnBook(id, { placeId: null, page: 70, minutes: 35, estimated: false, finished: false })
   } finally {
     clock.mockRestore()
   }
-  const read = (await repo.sessionsFor(id)).find((r) => r.kind === 'read')!
-  expect(read.minutes).toBe(12)
-  expect(read.estimated).toBeUndefined() // เวลาจริง ไม่ใช่ค่าประมาณ
-  expect((await repo.openSession(id))!).toMatchObject({ timerMs: 0, timerStartedAt: null })
+  const rows = await repo.sessionsFor(id)
+  const reads = rows.filter((r) => r.kind === 'read').sort((a, b) => a.endPage! - b.endPage!)
+  expect(reads.map((r) => [r.endPage, r.minutes, r.estimated ?? false])).toEqual([
+    [40, 50, true],
+    [70, 35, false],
+  ])
+  // การหยิบ (สามวัน) เป็นอีกรายการ ไม่มีเวลาอ่าน
+  const carry = rows.filter((r) => r.kind === 'carry').sort((a, b) => a.startedAt - b.startedAt)[0]
+  expect(carry.endedAt! - carry.startedAt).toBe(3 * 86400000)
+  expect(carry.minutes).toBeNull()
 })
 
 test('ผลจากการตรวจ: คั่นหน้าโดยไม่มีอะไรเปลี่ยนไม่สร้างรายการเปล่า และค่าประมาณมีเพดาน', async () => {

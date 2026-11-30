@@ -14,7 +14,7 @@ import { CheckInForm } from '../components/CheckInForm'
 import { ReturnForm } from '../components/ReturnForm'
 import { SessionList } from '../components/SessionList'
 import { WEEKDAYS_SHORT } from '../lib/dashboard'
-import { clock, dayKey, daysAgo, formatMinutes, pagesOf, readingStats, timeAgo, timerTotal } from '../lib/stats'
+import { dayKey, daysAgo, formatMinutes, pagesOf, readingStats, timeAgo } from '../lib/stats'
 import { placeLabel } from '../placeLabel'
 import { t } from '../th'
 
@@ -69,31 +69,25 @@ function WeekStrip({ sessions, now }: { sessions: ReadingSession[]; now: number 
 
 const DAY = 86400000
 
-/** หนังสือที่พกอยู่หนึ่งเล่ม: ปก ความคืบหน้า ปุ่มคั่นหน้า และนาฬิกา (ถ้าอยากจับเวลา) */
+/** หนังสือที่พกอยู่หนึ่งเล่ม: ปก ความคืบหน้า และปุ่มคั่นหน้า */
 function Desk({
   book,
-  session,
   reads,
   from,
   placeExists,
 }: {
   book: Book
-  session: ReadingSession | undefined
   /** การคั่นหน้าของเล่มนี้ (ใหม่สุดก่อน) */
   reads: ReadingSession[]
   from: string
   placeExists: (id: string) => boolean
 }) {
   const [mode, setMode] = useState<'idle' | 'checkin' | 'return'>('idle')
-  const running = Boolean(session?.timerStartedAt)
-  // นาฬิกาเดินเฉพาะในการ์ดนี้ ทุกวินาทีตอนจับเวลา ส่วนอื่นของหน้าไม่ต้องวาดใหม่ตาม
   const [now, setNow] = useState(Date.now())
   useEffect(() => {
-    setNow(Date.now())
-    const id = setInterval(() => setNow(Date.now()), running ? 1000 : 60000)
+    const id = setInterval(() => setNow(Date.now()), 60000)
     return () => clearInterval(id)
-  }, [running, session?.timerMs])
-  const timer = session ? timerTotal(session, now) : 0
+  }, [])
   const pct = book.pages && book.currentPage ? Math.min(100, (book.currentPage / book.pages) * 100) : 0
 
   const todayPages = reads.filter((r) => dayKey(r.endedAt!) === dayKey(now)).reduce((n, r) => n + pagesOf(r), 0)
@@ -115,7 +109,7 @@ function Desk({
   const staleDays = Math.floor((now - lastTouch) / DAY)
 
   return (
-    <article className={`desk${running ? ' is-running' : ''}`}>
+    <article className="desk">
       <div className="desk-top">
         <Link to={`/book/${book.id}`} className="desk-cover" aria-label={book.title}>
           <CoverThumb bookId={book.id} title={book.title} color={book.spineColor} />
@@ -146,23 +140,8 @@ function Desk({
 
       {staleDays >= 7 && mode === 'idle' && <p className="muted stale">{t.reading.stale(staleDays)}</p>}
 
-      {(timer > 0 || running) && (
-        <div className="desk-clock" aria-live="off">
-          <span className="clock">{clock(timer)}</span>
-          <span className="clock-state">
-            {running && <span className="pulse" aria-hidden />}
-            {running ? t.reading.readingNow : t.reading.paused}
-          </span>
-        </div>
-      )}
-
       {mode === 'checkin' ? (
-        <CheckInForm
-          book={book}
-          timerMinutes={timer > 0 ? Math.max(1, Math.round(timer / 60000)) : 0}
-          onDone={close}
-          onCancel={close}
-        />
+        <CheckInForm book={book} onDone={close} onCancel={close} />
       ) : mode === 'return' ? (
         <ReturnForm book={book} placeExists={placeExists} onDone={() => setMode('idle')} onCancel={close} />
       ) : (
@@ -173,10 +152,6 @@ function Desk({
           </button>
           <button className={`btn ${atEnd ? 'primary' : ''}`} onClick={() => setMode('return')}>
             {t.reading.return}
-          </button>
-          <button className="link-btn push" onClick={() => repo.toggleTimer(book.id)}>
-            <span aria-hidden>{running ? '❚❚ ' : '▶ '}</span>
-            {running ? t.reading.pause : t.reading.go}
           </button>
         </div>
       )}
@@ -334,8 +309,7 @@ export function ReadingPage() {
   const bookcases = useLiveQuery(() => repo.listBookcases(), []) ?? []
   const [now, setNow] = useState(Date.now())
 
-  const open = useMemo(() => new Map(sessions.filter((s) => s.endedAt === null).map((s) => [s.bookId, s])), [sessions])
-  // ทั้งหน้าอัปเดตทุกนาทีพอ (นาฬิกาจับเวลาเดินเองในการ์ดของแต่ละเล่ม)
+  // ทั้งหน้าอัปเดตทุกนาทีพอ
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 60000)
     return () => clearInterval(id)
@@ -372,7 +346,6 @@ export function ReadingPage() {
           <Desk
             key={b.id}
             book={b}
-            session={open.get(b.id)}
             reads={readsOf(b.id)}
             from={placeName(b.takenFrom)}
             placeExists={(id) => places.some((p) => p.id === id)}

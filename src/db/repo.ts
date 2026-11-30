@@ -1,5 +1,5 @@
 import { db as defaultDb, type GongDongDB } from './db'
-import { pace, timerTotal } from '../lib/stats'
+import { pace } from '../lib/stats'
 import { footprint, rowsOf, shelfWidth } from '../lib/capacity'
 import type { Book, Bookcase, Category, Look, Place, PlaceKind, Quote, ReadingSession, Series, SyncFields, Wish } from './types'
 
@@ -15,7 +15,6 @@ const latestFirst = (a: ReadingSession, b: ReadingSession) =>
   (b.endedAt ?? b.startedAt) - (a.endedAt ?? a.startedAt) || b.createdAt - a.createdAt
 
 /** เพดานเวลาอ่านต่อหนึ่งรายการ: จากนาฬิกา 12 ชม. จากการประมาณ 3 ชม. */
-const MAX_TIMER_MINUTES = 720
 const MAX_ESTIMATE_MINUTES = 180
 
 const alive = <T extends SyncFields>(rows: T[]) => rows.filter((r) => r.deletedAt === null)
@@ -54,12 +53,16 @@ export interface ReturnInput {
   placeId: string | null
   page: number | null
   minutes: number | null
+  /** minutes เป็นค่าที่แอปประเมิน ผู้ใช้ไม่ได้แก้ */
+  estimated?: boolean
   finished: boolean
 }
 export interface CheckInInput {
   page: number | null
-  /** null = ใช้เวลาที่จับไว้ หรือประมาณจากจำนวนหน้า */
+  /** null = ประมาณจากจำนวนหน้า */
   minutes: number | null
+  /** minutes เป็นค่าที่แอปประเมิน ผู้ใช้ไม่ได้แก้ */
+  estimated?: boolean
 }
 export type BookcaseInput = Pick<Bookcase, 'name' | 'room'>
 export type PlaceInput = Pick<Place, 'name' | 'location' | 'label'>
@@ -178,8 +181,6 @@ export function createRepo(db: GongDongDB = defaultDb) {
     const book = await db.books.get(id)
     if (!book || book.deletedAt !== null) return
     const now = Date.now()
-    const carry = await openSession(id)
-    const timer = carry ? timerTotal(carry, now) : 0
     const page = input.page
     // อ่านซ้ำเล่มที่จบแล้ว: หน้าที่น้อยกว่าเดิมคือเริ่มรอบใหม่ นับจากหน้าแรก
     const rereading = book.status === 'done' && page !== null && page < (book.currentPage ?? 0)
@@ -195,15 +196,13 @@ export function createRepo(db: GongDongDB = defaultDb) {
         updatedAt: now,
       })
     // ไม่มีอะไรให้บันทึก (หน้าไม่เพิ่ม ไม่ใส่เวลา ไม่ได้จับเวลา): แค่แก้เลขหน้าถ้าเปลี่ยน ไม่สร้างรายการเปล่า
-    if (pages === 0 && !input.minutes && timer === 0) {
+    if (pages === 0 && !input.minutes) {
       if (pageChanged) await setPage()
       return
     }
     let minutes = input.minutes
-    let estimated = false
-    // ลืมหยุดนาฬิกาข้ามวัน หรือคั่นหน้าครั้งแรกกลางเล่ม ไม่ควรกลายเป็นเวลาอ่านมหาศาล
-    if (minutes === null && timer > 0) minutes = Math.min(MAX_TIMER_MINUTES, Math.max(1, Math.round(timer / 60000)))
-    else if (minutes === null && pages > 0) {
+    let estimated = Boolean(input.minutes && input.estimated)
+    if (minutes === null && pages > 0) {
       const all = await db.sessions.toArray()
       minutes = Math.min(MAX_ESTIMATE_MINUTES, Math.max(1, Math.round(pages * pace(all))))
       estimated = true
@@ -223,8 +222,6 @@ export function createRepo(db: GongDongDB = defaultDb) {
       timerMs: 0,
       timerStartedAt: null,
     })
-    // เวลาที่จับไว้ถูกใช้ไปแล้ว เริ่มนับใหม่สำหรับการอ่านครั้งถัดไป
-    if (carry && timer > 0) await db.sessions.update(carry.id, { timerMs: 0, timerStartedAt: null, updatedAt: now })
     if (pageChanged) await setPage()
   }
 
@@ -950,7 +947,7 @@ export function createRepo(db: GongDongDB = defaultDb) {
         if (!before || !before.takenAt) return
         const finished = input.finished
         const page = finished && before.pages ? before.pages : input.page
-        await logReading(id, { page, minutes: input.minutes })
+        await logReading(id, { page, minutes: input.minutes, estimated: input.estimated })
         // อ่านค่าล่าสุดหลังบันทึกการอ่าน (สถานะและหน้าอาจเปลี่ยนไปแล้ว)
         const book = (await db.books.get(id))!
         const now = Date.now()
@@ -978,19 +975,6 @@ export function createRepo(db: GongDongDB = defaultDb) {
           updatedAt: now,
         })
       })
-    },
-
-    /** เริ่มหรือหยุดจับเวลาอ่านของหนังสือที่อยู่ในมือ */
-    async toggleTimer(bookId: string): Promise<void> {
-      const session = await openSession(bookId)
-      if (!session) return
-      const now = Date.now()
-      await db.sessions.update(
-        session.id,
-        session.timerStartedAt
-          ? { timerMs: session.timerMs + (now - session.timerStartedAt), timerStartedAt: null, updatedAt: now }
-          : { timerStartedAt: now, updatedAt: now },
-      )
     },
 
     openSession,

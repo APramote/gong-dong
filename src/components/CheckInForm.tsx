@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { repo } from '../db/repo'
 import type { Book } from '../db/types'
-import { formatMinutes } from '../lib/stats'
 import { t } from '../th'
 
 const QUICK = [15, 30, 60]
@@ -12,13 +11,10 @@ const QUICK = [15, 30, 60]
  */
 export function CheckInForm({
   book,
-  timerMinutes,
   onDone,
   onCancel,
 }: {
   book: Book
-  /** เวลาที่จับไว้ (นาที) — 0 คือไม่ได้จับ */
-  timerMinutes: number
   onDone: () => void
   onCancel: () => void
 }) {
@@ -35,7 +31,7 @@ export function CheckInForm({
   const typed = parseInt(custom, 10)
   const chosen = Number.isFinite(typed) && typed > 0 ? Math.min(typed, 1440) : minutes
   // ต้องมีอะไรให้บันทึก: หน้าเปลี่ยน ใส่เวลา หรือมีเวลาที่จับไว้
-  const changed = (!blank && n !== book.currentPage) || chosen !== null || timerMinutes > 0
+  const changed = (!blank && n !== book.currentPage) || chosen !== null
   const valid = pageOk && changed
 
   async function submit(e: FormEvent) {
@@ -90,7 +86,7 @@ export function CheckInForm({
       <div>
         <span className="muted">{t.reading.howLong}</span>
         <div className="chips" role="group" aria-label={t.reading.howLong}>
-          {chip(null, timerMinutes > 0 ? t.reading.timed(formatMinutes(timerMinutes)) : t.reading.autoTime)}
+          {chip(null, t.reading.autoTime)}
           {QUICK.map((m) => chip(m, t.reading.minutesN(m)))}
           <input
             className="chip-input"

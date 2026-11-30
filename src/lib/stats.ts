@@ -73,19 +73,13 @@ export function pace(sessions: ReadingSession[]): number {
   return pages >= 20 ? Math.min(6, Math.max(0.3, minutes / pages)) : DEFAULT_PACE
 }
 
-/** เวลาที่จับไว้ทั้งหมดรวมรอบที่กำลังจับ (มิลลิวินาที) */
-export const timerTotal = (s: ReadingSession, now = Date.now()) =>
-  s.timerMs + (s.timerStartedAt ? now - s.timerStartedAt : 0)
-
-/**
- * เวลาอ่านเริ่มต้นตอนวางคืน (นาที)
- * ใช้เวลาที่จับไว้ถ้ามี ไม่อย่างนั้นใช้ช่วงหยิบถึงคืน แต่ถ้านานเกิน 6 ชม. คงไม่ได้อ่านทั้งหมด ให้กรอกเอง
- */
-export function defaultMinutes(s: ReadingSession, now = Date.now()): number | null {
-  const timer = timerTotal(s, now)
-  if (timer > 0) return Math.max(1, Math.round(timer / 60000))
-  const elapsed = now - s.startedAt
-  return elapsed <= 6 * 60 * 60 * 1000 ? Math.max(1, Math.round(elapsed / 60000)) : null
+/** ช่วงเวลาที่หยิบออกไป เช่น "45 นาที" "3 ชม. 10 นาที" "2 วัน 5 ชม." */
+export function formatSpan(ms: number): string {
+  const min = Math.max(1, Math.round(ms / 60000))
+  if (min < 24 * 60) return formatMinutes(min)
+  const d = Math.floor(min / 1440)
+  const h = Math.floor((min % 1440) / 60)
+  return h ? `${d} วัน ${h} ชม.` : `${d} วัน`
 }
 
 /** ระยะเวลาแบบไทย เช่น "1 ชม. 20 นาที" */
@@ -106,11 +100,3 @@ export function timeAgo(t: number, now = Date.now()): string {
   return `${Math.floor(h / 24)} วันที่แล้ว`
 }
 
-/** นาฬิกาจับเวลา เช่น "1:05:09" หรือ "05:09" */
-export function clock(ms: number): string {
-  const total = Math.floor(ms / 1000)
-  const h = Math.floor(total / 3600)
-  const mm = String(Math.floor((total % 3600) / 60)).padStart(2, '0')
-  const ss = String(total % 60).padStart(2, '0')
-  return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`
-}

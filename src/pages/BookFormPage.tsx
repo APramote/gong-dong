@@ -16,7 +16,6 @@ import type { AiField } from '../db/types'
 import { Rating } from '../components/Rating'
 import { ReturnForm } from '../components/ReturnForm'
 import { CheckInForm } from '../components/CheckInForm'
-import { timerTotal } from '../lib/stats'
 import { SessionList } from '../components/SessionList'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { buildSuggestPrompt, readSuggestion, suggestSchema, type Suggestion } from '../lib/suggest'
@@ -513,11 +512,6 @@ export function BookFormPage() {
             checkingIn ? (
               <CheckInForm
                 book={live}
-                timerMinutes={(() => {
-                  const open = sessions.find((x) => x.endedAt === null)
-                  const ms = open ? timerTotal(open) : 0
-                  return ms > 0 ? Math.max(1, Math.round(ms / 60000)) : 0
-                })()}
                 onDone={() => {
                   setCheckingIn(false)
                   // หน้าที่อ่านและสถานะเปลี่ยนแล้ว ให้ฟอร์มตามทัน

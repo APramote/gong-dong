@@ -120,7 +120,7 @@ test('อ่านรายละเอียดโควตาจากคำ�
 })
 
 test('สถิติการอ่านและเวลาเริ่มต้นตอนวางคืน', async () => {
-  const { readingStats, defaultMinutes, formatMinutes, clock } = await import('./stats')
+  const { readingStats, formatMinutes, formatSpan } = await import('./stats')
   const now = new Date(2026, 10, 20, 12, 0)
   const t = (d: number, h = 12) => new Date(2026, 10, d, h).getTime()
   const book = (o: object) => ({ status: 'reading', takenAt: null, finishedAt: null, createdAt: t(1), ...o }) as any
@@ -133,12 +133,11 @@ test('สถิติการอ่านและเวลาเริ่ม�
   )
   expect(stats).toEqual({ inHand: 1, dong: 1, minutesWeek: 30, minutesMonth: 90, pagesMonth: 90, finishedMonth: 1, finishedYear: 1, addedMonth: 3 })
 
-  const start = t(20, 10)
-  expect(defaultMinutes(session({ startedAt: start }), t(20, 11))).toBe(60)
-  expect(defaultMinutes(session({ startedAt: t(18) }), now.getTime())).toBeNull() // นานเกินไป ให้กรอกเอง
-  expect(defaultMinutes(session({ startedAt: t(18), timerMs: 25 * 60000 }), now.getTime())).toBe(25)
   expect(formatMinutes(80)).toBe('1 ชม. 20 นาที')
-  expect(clock(3909000)).toBe('1:05:09')
+  expect(formatSpan(45 * 60000)).toBe('45 นาที')
+  expect(formatSpan(190 * 60000)).toBe('3 ชม. 10 นาที')
+  expect(formatSpan((2 * 1440 + 300) * 60000)).toBe('2 วัน 5 ชม.')
+  expect(formatSpan(3 * 1440 * 60000)).toBe('3 วัน')
 })
 
 test('ทำความสะอาดผลอ่านโครงสร้างตู้', async () => {
