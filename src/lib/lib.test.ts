@@ -827,6 +827,7 @@ test('ผลค้นข้อมูลจาก AI: แยกคำโปรย
     const code = (id: string) => [...input.bookIds].find(([, v]) => v === id)![0]
     const picks = readRecommend({ picks: [{ book: code('a').toUpperCase(), reason: ' น่าอ่าน ' }, { book: 'b99', reason: 'x' }, { book: code('a'), reason: 'ซ้ำ' }, { book: code('b'), reason: '' }, { book: code('c'), reason: 'ดี' }, { book: code('d'), reason: 'ดี' }, { book: code('b'), reason: 'เกิน' }] }, input)
     expect(picks).toEqual([{ bookId: 'a', reason: 'น่าอ่าน' }, { bookId: 'c', reason: 'ดี' }, { bookId: 'd', reason: 'ดี' }])
+    expect(readRecommend({ picks: [{ book: ' B 1 ', reason: 'ก' }, { book: '2', reason: 'ข' }, { book: 'b3 | ชื่อเรื่อง', reason: 'ค' }] }, input).map((p) => p.bookId)).toEqual(['b1', 'b2', 'b3'].map((c) => input.bookIds.get(c)))
     expect(readRecommend(null, input)).toEqual([])
   })
 }

@@ -99,9 +99,24 @@ export function buildRecommendPrompt(
     'and give some credit to books that have waited long. Make the three picks varied (not three of the same kind).\n' +
     'For each pick write "reason": 1-2 short sentences in simple, cheerful, persuasive Thai that make the reader want to open the book today. ' +
     'Be specific: say what the book offers and connect it to their history when you can (for example a book they finished or their reading pace). ' +
-    'Do not invent facts about the book beyond the data given; do not use the word "เอา".'
+    'Do not invent facts about the book beyond the data given; do not use the word "เอา".\n' +
+    'In "book" give only the code from the list, exactly as written (for example "b7"), never the title.'
   return { prompt, bookIds }
 }
+
+/** schema ของคำตอบที่จำกัดรหัสหนังสือให้เป็นรหัสในคำถามเท่านั้น (AI ตอบชื่อเรื่องหรือรหัสที่ไม่มีไม่ได้) */
+export const recommendSchemaFor = (input: RecommendInput) => ({
+  ...recommendSchema,
+  properties: {
+    picks: {
+      ...recommendSchema.properties.picks,
+      items: {
+        ...recommendSchema.properties.picks.items,
+        properties: { book: { type: 'string', enum: [...input.bookIds.keys()] }, reason: { type: 'string' } },
+      },
+    },
+  },
+})
 
 export const recommendSchema = {
   type: 'object',
@@ -125,7 +140,10 @@ export function readRecommend(raw: unknown, input: RecommendInput): AiPick[] {
   const rows = (raw as { picks?: unknown })?.picks
   const out: AiPick[] = []
   for (const r of Array.isArray(rows) ? rows : []) {
-    const bookId = input.bookIds.get(String((r as { book?: unknown })?.book ?? '').trim().toLowerCase())
+    // รับรหัสที่ AI เขียนเพี้ยนเล็กน้อยด้วย เช่น "B3" "b 3" "3" "b3 | ชื่อเรื่อง"
+    const text = String((r as { book?: unknown })?.book ?? '').trim().toLowerCase()
+    const num = /^(?:b\s*)?(\d+)\b/.exec(text)?.[1]
+    const bookId = input.bookIds.get(text) ?? (num ? input.bookIds.get(`b${Number(num)}`) : undefined)
     const reason = String((r as { reason?: unknown })?.reason ?? '').replace(/\s+/g, ' ').trim().slice(0, 260)
     if (!bookId || !reason || out.some((p) => p.bookId === bookId)) continue
     out.push({ bookId, reason })
