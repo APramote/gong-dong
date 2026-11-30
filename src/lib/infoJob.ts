@@ -164,7 +164,7 @@ async function run(ids: string[]) {
           else nothing++
         }
         // จำว่าหาเล่มนี้แล้วหลังบันทึกสำเร็จเท่านั้น (บันทึกพลาดจะได้ลองใหม่รอบหน้า)
-        await repo.markInfoChecked(id)
+        await repo.markInfoChecked(id, r.found)
         markChecked(id)
         errorsInRow = 0
       } catch (e) {

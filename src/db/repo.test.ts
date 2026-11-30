@@ -700,3 +700,14 @@ test('จดว่า AI หาข้อมูลแล้ว: อยู่ก�
   await repo.updateBook(id, { ...emptyBook, title: 'ชื่อใหม่' })
   expect((await repo.getBook(id))!.infoCheckedAt).toBe(0)
 })
+
+test('AI หาไม่เจอ: จดไว้ที่เล่ม หาเจอภายหลังหรือแก้ชื่อเรื่องแล้วล้าง', async () => {
+  const id = await repo.addBook({ ...emptyBook, title: 'เล่มหายาก' })
+  await repo.markInfoChecked(id, false)
+  expect((await repo.getBook(id))!.infoNotFound).toBe(true)
+  await repo.markInfoChecked(id, true)
+  expect((await repo.getBook(id))!.infoNotFound).toBe(false)
+  await repo.markInfoChecked(id, false)
+  await repo.updateBook(id, { ...emptyBook, title: 'ชื่อที่ถูก' })
+  expect((await repo.getBook(id))!.infoNotFound).toBe(false)
+})

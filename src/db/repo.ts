@@ -21,7 +21,7 @@ const MAX_ESTIMATE_MINUTES = 180
 const alive = <T extends SyncFields>(rows: T[]) => rows.filter((r) => r.deletedAt === null)
 
 /** ฟิลด์ที่ระบบจัดการเอง ฟอร์มแก้ไขไม่ได้ */
-type SystemFields = 'position' | 'takenAt' | 'takenFrom' | 'finishedAt' | 'row' | 'rating' | 'infoCheckedAt'
+type SystemFields = 'position' | 'takenAt' | 'takenFrom' | 'finishedAt' | 'row' | 'rating' | 'infoCheckedAt' | 'infoNotFound'
 export type BookInput = Omit<Book, keyof SyncFields | SystemFields>
 
 /** ข้อมูลหนังสือที่หามาได้ (จาก AI ค้นเว็บ) */
@@ -414,7 +414,7 @@ export function createRepo(db: GongDongDB = defaultDb) {
         takenAt: old.takenAt ?? null,
         takenFrom: old.takenFrom ?? null,
         // แก้ชื่อเรื่องแล้ว: ผลที่ AI เคยหาเป็นของชื่อเดิม ให้หาใหม่ได้
-        ...(old.infoCheckedAt && old.title.trim() !== input.title.trim() && { infoCheckedAt: 0 }),
+        ...(old.infoCheckedAt && old.title.trim() !== input.title.trim() && { infoCheckedAt: 0, infoNotFound: false }),
         updatedAt: Date.now(),
       })
     },
@@ -678,11 +678,12 @@ export function createRepo(db: GongDongDB = defaultDb) {
     },
 
     /** จดว่า AI หาข้อมูลของเล่มนี้แล้ว (ซิงก์ไปเครื่องอื่นด้วย เครื่องอื่นจะไม่ถามซ้ำ) */
-    async markInfoChecked(id: string): Promise<void> {
+    async markInfoChecked(id: string, found = true): Promise<void> {
       const now = Date.now()
       await db.books.where('id').equals(id).modify((b) => {
         if (b.deletedAt !== null) return
         b.infoCheckedAt = now
+        b.infoNotFound = !found
         b.updatedAt = now
       })
     },

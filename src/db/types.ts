@@ -75,6 +75,8 @@ export interface Book extends SyncFields {
   format: BookFormat
   /** เวลาที่ AI หาข้อมูลของเล่มนี้ครั้งล่าสุด (ซิงก์ข้ามเครื่อง): เล่มที่หาแล้วไม่ถูกถามซ้ำแม้ยังมีช่องว่าง — แก้ชื่อเรื่องแล้วล้างค่า */
   infoCheckedAt?: number
+  /** AI หาข้อมูลของเล่มนี้แล้วไม่เจอ (แสดงในข้อมูลของเล่ม) — หาเจอภายหลังหรือแก้ชื่อเรื่องแล้วล้างค่า */
+  infoNotFound?: boolean
 }
 
 export type BookFormat = '' | 'hardcover' | 'paperback'

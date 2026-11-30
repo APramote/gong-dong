@@ -10,6 +10,7 @@ import { CategorySelect } from '../components/CategorySelect'
 import { SeriesSelect } from '../components/SeriesSelect'
 import { QuoteSection } from '../components/QuoteSection'
 import { AiBadge } from '../components/AiBadge'
+import { needsInfo } from '../lib/infoJob'
 import { makeCover } from '../lib/aiCover'
 import type { AiField } from '../db/types'
 import { Rating } from '../components/Rating'
@@ -65,6 +66,7 @@ export function BookFormPage() {
   const aiCoverText = useRef('')
   /** ชื่อเรื่องที่ AI หาข้อมูลให้ในฟอร์มนี้แล้ว (จดลงเล่มตอนบันทึก) */
   const aiChecked = useRef('')
+  const aiFound = useRef(true)
   // ช่องราคาเก็บข้อความที่พิมพ์ไว้ (เช่น "250." ระหว่างพิมพ์) แยกจากตัวเลขในฟอร์ม
   const [priceText, setPriceText] = useState('')
   const [collectorOpen, setCollectorOpen] = useState(false)
@@ -237,7 +239,7 @@ export function BookFormPage() {
     const bookId = id ?? (await repo.addBook(input))
     if (id) await repo.updateBook(id, input)
     // AI หาข้อมูลของเล่มนี้ในฟอร์มแล้ว: จดไว้ ปุ่มหาข้อมูลหลายเล่มจะไม่ถามซ้ำ
-    if (aiChecked.current === title) await repo.markInfoChecked(bookId)
+    if (aiChecked.current === title) await repo.markInfoChecked(bookId, aiFound.current)
     // ปกจำลองมีชื่อเรื่องอยู่ในรูป: แก้ชื่อหรือผู้แต่งแล้ว วาดใหม่ให้ตรง
     let cover = newCover
     const coverText = `${title}|${input.authors}`
@@ -348,6 +350,7 @@ export function BookFormPage() {
     try {
       const r = await enrich(form)
       aiChecked.current = form.title.trim()
+      aiFound.current = r.found
       if (!r.found) return setAiMsg({ ok: false, text: t.book.aiNotFound })
       const { found: _f, isbn, category, blurbAi, tags, coverColor: aiColor, ...rest } = r
       if (category && !form.categoryId) setCatSuggestion(category)
@@ -476,6 +479,11 @@ export function BookFormPage() {
                 )}
               </p>
               {viewFacts && <p className="muted book-view-facts">{viewFacts}</p>}
+              {live.infoNotFound && needsInfo(live) && (
+                <p className="muted book-view-facts info-not-found">
+                  <AiBadge /> {t.book.infoNotFound}
+                </p>
+              )}
               {live.currentPage ? <p className="muted book-view-facts">{t.library.page(live.currentPage, live.pages)}</p> : null}
               {viewCollector && <p className="muted book-view-facts">{viewCollector}</p>}
             </div>
