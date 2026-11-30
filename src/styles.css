@@ -3803,3 +3803,14 @@ p.start-head {
   background: var(--surface);
   font-size: 0.85rem;
 }
+
+/* แถบปกของชุด: จองความสูงไว้ก่อนวัดความกว้าง หน้าไม่กระตุก */
+.cover-strip {
+  min-height: 69px;
+}
+/* ช่องหาแท็กบนมือถือ: กว้างเต็มแถว รายการแท็กอ่านได้ครบ */
+@media (max-width: 559px) {
+  .filters .tag-picker {
+    grid-column: 1 / -1;
+  }
+}

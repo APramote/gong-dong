@@ -457,6 +457,8 @@ export interface PlanOptions {
   /** id ชุด → ชื่อชุด (ใช้ในเหตุผลของการย้าย) */
   seriesName?: Map<string, string>
   now?: number
+  /** วางเฉพาะเล่มที่ยังไม่มีที่เก็บ: เล่มที่มีที่เก็บแล้วอยู่ที่เดิมทั้งหมด (และนับที่ว่างตามของจริง) */
+  unplacedOnly?: boolean
 }
 
 /** หนึ่งหน่วยที่ต้องอยู่ด้วยกัน: ชุดหนังสือทั้งชุด หรือเล่มเดี่ยว */
@@ -505,7 +507,7 @@ export function planMoves(
     const key = b.seriesId ? `s:${b.seriesId}` : `b:${b.id}`
     grouped.set(key, [...(grouped.get(key) ?? []), b])
   }
-  const units: Unit[] = [...grouped].map(([key, list]) => {
+  let units: Unit[] = [...grouped].map(([key, list]) => {
     const votes = new Map<string, number>()
     for (const b of list) {
       const c = categoryOf.get(b.id)
@@ -526,6 +528,8 @@ export function planMoves(
   const send = (b: Book, to: string, reason: string) => {
     // เล่มหนึ่งถูกวางแผนย้ายได้ครั้งเดียว (ครั้งแรกชนะ) และไม่ย้ายไปที่เดิม
     if (b.placeId === to || moves.some((m) => m.bookId === b.id)) return
+    // วางเฉพาะเล่มที่ยังไม่มีที่เก็บ: เล่มที่มีที่อยู่แล้วไม่ย้าย ที่ว่างของแต่ละชั้นจึงตรงกับของจริง
+    if (options.unplacedOnly && b.placeId) return
     if (b.placeId) load.set(b.placeId, Math.max(0, (load.get(b.placeId) ?? 0) - size(b, b.placeId)))
     load.set(to, (load.get(to) ?? 0) + size(b, to))
     moves.push({ bookId: b.id, toPlaceId: to, reason })
@@ -545,6 +549,18 @@ export function planMoves(
   const allStale = (u: Unit) => {
     const sid = u.books[0].seriesId
     return (sid ? (wholeSeries.get(sid) ?? u.books) : u.books).every(stale)
+  }
+
+  if (options.unplacedOnly) {
+    // ชุดที่มีบางเล่มอยู่ในที่เก็บแล้ว: เล่มที่ยังไม่มีที่ตามไปอยู่กับเล่มส่วนใหญ่ของชุด (ชุดไม่ถูกแยก)
+    for (const u of units) {
+      const at = u.books.filter((b) => b.placeId).map((b) => b.placeId!)
+      if (at.length === 0 || at.length === u.books.length) continue
+      const anchor = mostCommon(at)
+      for (const b of u.books) if (!b.placeId) send(b, anchor, R.series(u.series || 'เดียวกัน'))
+    }
+    // เหลือเฉพาะหน่วยที่ทุกเล่มยังไม่มีที่เก็บ ให้วางตามผังของหมวด
+    units = units.filter((u) => u.books.every((b) => !b.placeId))
   }
 
   // ---------- ลงกล่อง: ทั้งหน่วยเข้าเกณฑ์จึงลง (ชุดไม่ถูกแยก) ----------

@@ -8,7 +8,7 @@ const when = (iso: string) => {
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('th-TH', { day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' })
 }
 
-type State = { kind: 'idle' | 'checking' | 'latest' | 'offline' } | { kind: 'newer'; time: string; commit: string }
+type State = { kind: 'idle' | 'checking' | 'latest' | 'offline' | 'failed' } | { kind: 'newer'; time: string; commit: string }
 
 /** รุ่นของแอปที่เครื่องนี้ใช้อยู่ และตรวจกับรุ่นล่าสุดบนเว็บ (ไฟล์ version.json ข้างแอป ไม่ผ่านแคช) */
 export function VersionCard() {
@@ -16,14 +16,20 @@ export function VersionCard() {
   const [updating, setUpdating] = useState(false)
   async function check() {
     setState({ kind: 'checking' })
+    let res: Response
     try {
-      const res = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' })
+      res = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' })
+    } catch {
+      // ต่อไม่ถึงเลย = ไม่มีอินเทอร์เน็ต
+      return setState({ kind: 'offline' })
+    }
+    try {
       if (!res.ok) throw new Error('bad')
       const latest = (await res.json()) as { time?: string; commit?: string }
       if (!latest.time || !latest.commit) throw new Error('bad')
       setState(latest.commit === mine.commit && latest.time === mine.time ? { kind: 'latest' } : { kind: 'newer', time: latest.time, commit: latest.commit })
     } catch {
-      setState({ kind: 'offline' })
+      setState({ kind: 'failed' })
     }
   }
   // เปิดหน้าตั้งค่า: ตรวจให้หนึ่งครั้ง
@@ -40,6 +46,7 @@ export function VersionCard() {
         {state.kind === 'checking' && t.version.checking}
         {state.kind === 'latest' && t.version.latest}
         {state.kind === 'offline' && t.version.offline}
+        {state.kind === 'failed' && t.version.failed}
         {state.kind === 'newer' && t.version.newer(when(state.time), state.commit)}
       </p>
       <div className="actions">

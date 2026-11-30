@@ -225,7 +225,8 @@ export function BookFormPage() {
     const input: BookInput = {
       ...form,
       title,
-      language: form.language || guessLanguage(title),
+      // ไม่ได้เลือกภาษาเอง: เก็บว่าง (หน้าจอเดาจากชื่อเรื่องให้ และ AI ยังเติมค่าที่ถูกได้ภายหลัง)
+      language: form.language,
       tags: tagsText
         .split(',')
         .map((s) => s.trim())
@@ -753,11 +754,11 @@ export function BookFormPage() {
         <label>
           {t.book.language}
           <select
-            value={form.language || guessLanguage(form.title)}
+            value={form.language}
             aria-describedby={!form.language && guessLanguage(form.title) ? 'language-hint' : undefined}
             onChange={(e) => set('language', e.target.value)}
           >
-            <option value="">{t.book.languageNone}</option>
+            <option value="">{guessLanguage(form.title) ? t.book.languageAuto(languageName(guessLanguage(form.title))) : t.book.languageNone}</option>
             {LANGUAGES.map(([code, name]) => (
               <option key={code} value={code}>
                 {name}

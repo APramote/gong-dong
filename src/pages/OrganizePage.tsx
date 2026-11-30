@@ -410,11 +410,12 @@ export function OrganizePage() {
           const seriesOutside = new Set(all.filter((b) => b.seriesId && b.placeId && off.has(b.placeId)).map((b) => b.seriesId))
           const useBooks = off.size ? all.filter((b) => (!b.placeId || !off.has(b.placeId)) && !(b.seriesId && seriesOutside.has(b.seriesId))) : all
           const input = buildLayoutPrompt(useBooks, usePlaces, bookcases, categoryOf, planMode, fits)
-          layout = planMoves(await askJson(input.prompt, layoutSchema), input, useBooks, usePlaces, sessions, categoryOf, { mode: planMode, seriesName, capacity })
+          layout = planMoves(await askJson(input.prompt, layoutSchema), input, useBooks, usePlaces, sessions, categoryOf, { mode: planMode, seriesName, capacity, unplacedOnly })
           // เฉพาะเล่มที่ยังไม่มีที่เก็บ: ทิ้งข้อเสนอย้ายเล่มที่อยู่บนชั้นหรือในกล่องแล้ว
           if (unplacedOnly) {
             const unplaced = new Set(useBooks.filter((b) => !b.placeId && !b.takenAt).map((b) => b.id))
-            layout = { ...layout, moves: layout.moves.filter((m) => unplaced.has(m.bookId)) }
+            // คำสรุปและคำแนะนำของ AI พูดถึงทั้งคลัง ไม่ตรงกับแผนที่วางเฉพาะเล่มที่ยังไม่มีที่ จึงไม่แสดง
+            layout = { summary: '', tips: [], moves: layout.moves.filter((m) => unplaced.has(m.bookId)) }
           }
           setPlannedCats(categoryOf)
         } catch (e) {

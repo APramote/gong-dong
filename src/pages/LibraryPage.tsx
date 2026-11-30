@@ -482,15 +482,19 @@ export function LibraryPage() {
         )}
       </div>
       {tags.length > 0 && (
-        <p className="tag-filters" aria-label={t.library.tagFilter}>
+        <div className="tag-filters" role="group" aria-label={t.library.tagFilter}>
           {tags.map((x) => (
-            <button key={x} type="button" className="tag-filter" aria-label={t.library.tagRemove(x)} onClick={() => setTags((cur) => cur.filter((y) => y !== x))}>
+            <button key={x} type="button" className="tag-filter" aria-label={t.library.tagRemove(x)} onClick={() => {
+              setTags((cur) => cur.filter((y) => y !== x))
+              // ป้ายที่แตะหายไป: ย้ายโฟกัสไปช่องหาแท็ก ไม่ปล่อยให้หลุดไปต้นหน้า (เฉพาะแป้นพิมพ์ ไม่เด้งแป้นบนจอสัมผัส)
+              if (window.matchMedia('(hover: hover)').matches) document.querySelector<HTMLInputElement>('.tag-picker input')?.focus({ preventScroll: true })
+            }}>
               #{x}
               <span aria-hidden> ×</span>
             </button>
           ))}
           {tags.length > 1 && <span className="muted">{t.library.tagAll}</span>}
-        </p>
+        </div>
       )}
 
       {/* กรองหรือค้นอยู่: บอกจำนวนเล่มที่ตรง และล้างตัวกรองได้ในปุ่มเดียว */}

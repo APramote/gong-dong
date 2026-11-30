@@ -844,6 +844,44 @@ test('ภาษา: เดาจากตัวอักษรในชื่อ
   expect(normalizeLanguage('EN-US')).toBe('en')
   expect(normalizeLanguage('es')).toBe('other')
   expect(normalizeLanguage('')).toBe('')
+  // คำตอบแบบชื่อภาษาหรือรหัสสามตัว และคำตอบว่าไม่รู้ (ต้องไม่กลายเป็น "ภาษาอื่น")
+  expect(normalizeLanguage('Japanese')).toBe('ja')
+  expect(normalizeLanguage('jpn')).toBe('ja')
+  expect(normalizeLanguage('German')).toBe('de')
+  expect(normalizeLanguage('zh_TW')).toBe('zh')
+  expect(normalizeLanguage('Javanese')).toBe('other')
+  expect(normalizeLanguage('other')).toBe('other')
+  expect(normalizeLanguage('unknown')).toBe('')
+  expect(normalizeLanguage('und')).toBe('')
   expect(languageOf({ language: 'ja', title: 'Sapiens' })).toBe('ja')
   expect(languageOf({ language: '', title: 'Sapiens' })).toBe('en')
+})
+
+test('จัดที่เก็บเฉพาะเล่มที่ยังไม่มีที่: เล่มที่มีที่แล้วไม่ย้าย ชุดไม่ถูกแยก ที่ว่างคิดจากของจริง', async () => {
+  const { buildLayoutPrompt, planMoves } = await import('./organize')
+  const now = Date.UTC(2026, 0, 1)
+  const old = now - 500 * 86400000
+  const mk = (id: string, o: object) =>
+    ({ id, title: id, authors: '', categoryId: null, status: 'dong', placeId: null, takenAt: null, finishedAt: null, createdAt: now, seriesId: null, seriesNo: null, ...o }) as any
+  const place = (id: string, kind: string) => ({ id, kind, name: id, bookcaseId: null, label: '', location: '' })
+  const places = [place('A', 'shelf'), place('B', 'shelf'), place('X', 'shelf'), place('BOX', 'box')] as any
+  const books = [
+    // ชุด S: สี่เล่มอยู่ชั้น X (ไม่ใช่ชั้นของหมวดตามผัง) เล่ม 5 ยังไม่มีที่ → ต้องตามไป X ไม่ไปอยู่ลำพังที่ A
+    ...[1, 2, 3, 4].map((n) => mk(`s${n}`, { seriesId: 'S', seriesNo: n, placeId: 'X' })),
+    mk('s5', { seriesId: 'S', seriesNo: 5 }),
+    // ชุด T: อ่านจบนานแล้วทั้งชุด เล่มหนึ่งอยู่ชั้น B อีกเล่มยังไม่มีที่ → ไม่ลงกล่องลำพัง ตามไป B
+    mk('t1', { seriesId: 'T', seriesNo: 1, placeId: 'B', status: 'done', finishedAt: old, createdAt: old }),
+    mk('t2', { seriesId: 'T', seriesNo: 2, status: 'done', finishedAt: old, createdAt: old }),
+    // เล่มเก่าบนชั้น A: โหมดปกติจะลงกล่อง โหมดนี้ต้องอยู่ที่เดิม
+    mk('oldOnA', { placeId: 'A', status: 'done', finishedAt: old, createdAt: old }),
+    mk('loose', {}),
+  ]
+  const categoryOf = new Map(books.map((b: any) => [b.id, 'นิยาย']))
+  const input = buildLayoutPrompt(books, places, [], categoryOf)
+  const code = (id: string) => [...input.placeIds].find(([, v]) => v === id)![0]
+  const raw = { summary: 'x', tips: [], box: code('BOX'), layout: [{ category: 'นิยาย', places: [code('A'), code('B')] }] }
+  // ชั้น A จุได้ 1 หน่วย และมี oldOnA อยู่แล้ว: เล่มใหม่ต้องไป B (ไม่ถือว่า A ว่างเพราะ oldOnA "จะ" ลงกล่อง)
+  const capacity = new Map([['A', 1]])
+  const moves = planMoves(raw, input, books, places, [], categoryOf, { mode: 'minimal', now, unplacedOnly: true, capacity }).moves
+  expect(moves.map((m) => [m.bookId, m.toPlaceId]).sort()).toEqual([['loose', 'B'], ['s5', 'X'], ['t2', 'B']])
 })

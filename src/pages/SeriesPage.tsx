@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { repo } from '../db/repo'
@@ -35,7 +35,7 @@ const STRIP_GAP = 6
 function CoverStrip({ books }: { books: Book[] }) {
   const ref = useRef<HTMLSpanElement>(null)
   const [width, setWidth] = useState(0)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
     const measure = () => setWidth(el.clientWidth)
@@ -44,10 +44,11 @@ function CoverStrip({ books }: { books: Book[] }) {
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  const fit = width ? Math.max(1, Math.floor((width + STRIP_GAP) / (STRIP_COVER + STRIP_GAP))) : books.length
+  // ยังไม่รู้ความกว้าง: ยังไม่วาดปก (ไม่อย่างนั้นทุกเล่มของทุกชุดจะโหลดปกก่อนแล้วทิ้ง)
+  const fit = width ? Math.max(1, Math.floor((width + STRIP_GAP) / (STRIP_COVER + STRIP_GAP))) : 0
   // ล้น: เก็บช่องสุดท้ายไว้บอกจำนวนที่เหลือ
-  const shown = books.length > fit ? books.slice(0, Math.max(0, fit - 1)) : books
-  const more = books.length - shown.length
+  const shown = !width ? [] : books.length > fit ? books.slice(0, Math.max(0, fit - 1)) : books
+  const more = width ? books.length - shown.length : 0
   return (
     <span className="cover-strip" ref={ref} aria-hidden>
       {shown.map((b) => (

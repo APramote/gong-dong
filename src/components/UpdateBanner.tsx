@@ -45,7 +45,8 @@ export async function updateNow(): Promise<void> {
   if (pending) return update?.(true)
   try {
     const reg = await navigator.serviceWorker?.getRegistration()
-    await reg?.update()
+    if (!reg) return location.reload()
+    await reg.update()
     for (let i = 0; i < 30; i++) {
       if (pending) return update?.(true)
       await new Promise((z) => setTimeout(z, 500))

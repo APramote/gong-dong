@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { t } from '../th'
 
 /**
@@ -8,7 +8,8 @@ import { t } from '../th'
 export function TagPicker({ tags, chosen, onPick }: { tags: { name: string; n: number }[]; chosen: string[]; onPick: (tag: string) => void }) {
   const [text, setText] = useState('')
   const [open, setOpen] = useState(false)
-  const [active, setActive] = useState(0)
+  // -1 = ยังไม่ได้เลื่อนเลือก (Enter ตอนช่องว่างจะไม่เพิ่มแท็กที่ไม่ได้ตั้งใจ)
+  const [active, setActive] = useState(-1)
   const listId = useId()
   const input = useRef<HTMLInputElement>(null)
   const matches = useMemo(() => {
@@ -24,10 +25,14 @@ export function TagPicker({ tags, chosen, onPick }: { tags: { name: string; n: n
   const pick = (name: string) => {
     onPick(name)
     setText('')
-    setActive(0)
+    setActive(-1)
     input.current?.focus()
   }
   const show = open && matches.length > 0
+  // เลื่อนด้วยลูกศร: ตัวเลือกที่เน้นอยู่ต้องมองเห็นเสมอ
+  useEffect(() => {
+    if (show && active >= 0) document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: 'nearest' })
+  }, [active, show, listId])
   return (
     <div className="tag-picker">
       <input
@@ -38,22 +43,26 @@ export function TagPicker({ tags, chosen, onPick }: { tags: { name: string; n: n
         aria-expanded={show}
         aria-controls={listId}
         aria-autocomplete="list"
-        aria-activedescendant={show ? `${listId}-${active}` : undefined}
+        aria-activedescendant={show && active >= 0 && active < matches.length ? `${listId}-${active}` : undefined}
         placeholder={chosen.length ? t.library.tagAddMore : t.library.tagAdd}
         value={text}
         onFocus={() => setOpen(true)}
+        onClick={() => setOpen(true)}
         // ปิดหลังแตะตัวเลือกเสร็จ (ตัวเลือกใช้ onMouseDown จึงทำงานก่อน blur)
         onBlur={() => setOpen(false)}
         onChange={(e) => {
           setText(e.target.value)
-          setActive(0)
+          // พิมพ์แล้ว: ตัวแรกที่ตรงพร้อมให้กด Enter
+          setActive(e.target.value.trim() ? 0 : -1)
           setOpen(true)
         }}
         onKeyDown={(e) => {
+          // กำลังประกอบตัวอักษร (ญี่ปุ่น จีน เกาหลี): Enter คือยืนยันคำ ไม่ใช่เลือกแท็ก
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return
           if (e.key === 'ArrowDown') {
             e.preventDefault()
             setOpen(true)
-            setActive((i) => Math.min(i + 1, matches.length - 1))
+            setActive((i) => Math.max(0, Math.min(i + 1, matches.length - 1)))
           } else if (e.key === 'ArrowUp') {
             e.preventDefault()
             setActive((i) => Math.max(i - 1, 0))
@@ -66,7 +75,7 @@ export function TagPicker({ tags, chosen, onPick }: { tags: { name: string; n: n
         }}
       />
       {show && (
-        <ul className="tag-options" id={listId} role="listbox" aria-label={t.library.tagFilter}>
+        <ul className="tag-options" id={listId} role="listbox" aria-label={t.library.tagFilter} onMouseDown={(e) => e.preventDefault()}>
           {matches.map((x, i) => (
             <li
               key={x.name}
@@ -86,7 +95,7 @@ export function TagPicker({ tags, chosen, onPick }: { tags: { name: string; n: n
           ))}
         </ul>
       )}
-      {open && text.trim() && matches.length === 0 && <p className="tag-options-empty muted">{t.library.tagNone}</p>}
+      {open && text.trim() && matches.length === 0 && <p className="tag-options-empty muted" role="status">{t.library.tagNone}</p>}
     </div>
   )
 }

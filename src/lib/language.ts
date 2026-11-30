@@ -16,9 +16,25 @@ const CODES = new Set<string>(LANGUAGES.map(([c]) => c))
 
 /** ทำรหัสภาษาจาก AI หรือไฟล์ให้อยู่ในรายการ (ไม่รู้จัก = ภาษาอื่น, ว่าง = ไม่ระบุ) */
 export function normalizeLanguage(v: unknown): string {
-  const s = typeof v === 'string' ? v.trim().toLowerCase().slice(0, 2) : ''
-  if (!s) return ''
-  return CODES.has(s) ? s : 'other'
+  // ใช้คำแรกก่อนขีด เช่น en-US → en, zh_TW → zh
+  const s = typeof v === 'string' ? v.trim().toLowerCase().split(/[-_\s(]/)[0] : ''
+  if (!s || UNKNOWN.has(s)) return ''
+  if (CODES.has(s)) return s
+  return ALIASES[s] ?? 'other'
+}
+
+/** คำตอบที่แปลว่าไม่รู้: ถือว่าไม่ระบุ (ให้เดาจากชื่อเรื่องต่อได้) */
+const UNKNOWN = new Set(['unknown', 'und', 'n/a', 'na', 'none', 'null', '?', 'ไม่ทราบ', 'ไม่ระบุ'])
+
+/** รหัสสามตัวอักษรและชื่อภาษาที่ AI มักตอบมา */
+const ALIASES: Record<string, string> = {
+  tha: 'th', thai: 'th', ไทย: 'th',
+  eng: 'en', english: 'en', อังกฤษ: 'en',
+  jpn: 'ja', jp: 'ja', japanese: 'ja', ญี่ปุ่น: 'ja',
+  zho: 'zh', chi: 'zh', cn: 'zh', chinese: 'zh', mandarin: 'zh', จีน: 'zh',
+  kor: 'ko', kr: 'ko', korean: 'ko', เกาหลี: 'ko',
+  fra: 'fr', fre: 'fr', french: 'fr', ฝรั่งเศส: 'fr',
+  deu: 'de', ger: 'de', german: 'de', เยอรมัน: 'de',
 }
 
 /** เดาภาษาจากตัวอักษรในชื่อเรื่อง: มีอักษรไทย = ไทย ฮันกึล = เกาหลี คานะ = ญี่ปุ่น อักษรจีน = จีน อักษรละติน = อังกฤษ */
