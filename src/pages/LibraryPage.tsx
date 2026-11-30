@@ -2,7 +2,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import { Link, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { repo } from '../db/repo'
-import type { ReadingStatus } from '../db/types'
+import type { Book, ReadingStatus } from '../db/types'
 import { BookRow } from '../components/BookRow'
 import { CoverThumb } from '../components/Cover'
 import { placeGroups, placeLabel } from '../placeLabel'
@@ -174,54 +174,64 @@ export function LibraryPage() {
 
   const catName = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories])
 
-  const shown = useMemo(() => {
+  // ตัวกรองแต่ละตัว แยกกันไว้: ใช้ทั้งกรองรายการ และนับว่าตัวเลือกไหนยังมีเล่มอยู่จริงเมื่อรวมกับตัวกรองอื่น
+  const tests = useMemo(() => {
     const q = deferredQuery.trim().toLowerCase()
-    return (books ?? [])
-      .filter((b) => (!categoryId ? true : categoryId === NO_CATEGORY ? !b.categoryId : b.categoryId === categoryId))
-      .filter((b) => !status || b.status === status)
-      .filter((b) => RATING_FILTERS[rating]?.(b.rating ?? 0) ?? true)
-      .filter((b) => !lang || (lang === 'none' ? !languageOf(b) : languageOf(b) === lang))
-      .filter((b) => tags.every((x) => b.tags.some((y) => y.toLowerCase() === x.toLowerCase())))
-      .filter((b) =>
-        !placeId
-          ? true
-          : placeId === IN_HAND
-            ? Boolean(b.takenAt)
-            : placeId === NO_PLACE
-              ? !b.placeId && !b.takenAt
-              : b.placeId === placeId,
-      )
-      .filter(
-        (b) =>
-          !q ||
-          [b.title, b.authors, b.publisher, b.translator, b.originalTitle, (b.categoryId && catName.get(b.categoryId)) || '', b.isbn, ...b.tags]
-            .join(' ')
-            .toLowerCase()
-            .includes(q),
-      )
-      .sort((a, b) => a.title.localeCompare(b.title, 'th'))
-  }, [books, deferredQuery, status, placeId, categoryId, catName, rating, lang, tags])
-  // แท็กทั้งหมดในคลัง พร้อมจำนวนเล่ม (ไม่สนตัวพิมพ์ ใช้ตัวสะกดที่พบบ่อยที่สุด) เรียงจากใช้มากไปน้อย
-  const tagCounts = useMemo(() => {
-    const out = new Map<string, { name: string; n: number }>()
-    for (const b of books ?? [])
+    return {
+      category: (b: Book) => (!categoryId ? true : categoryId === NO_CATEGORY ? !b.categoryId : b.categoryId === categoryId),
+      status: (b: Book) => !status || b.status === status,
+      rating: (b: Book) => RATING_FILTERS[rating]?.(b.rating ?? 0) ?? true,
+      lang: (b: Book) => !lang || (lang === 'none' ? !languageOf(b) : languageOf(b) === lang),
+      tags: (b: Book) => tags.every((x) => b.tags.some((y) => y.toLowerCase() === x.toLowerCase())),
+      place: (b: Book) => (!placeId ? true : placeId === IN_HAND ? Boolean(b.takenAt) : placeId === NO_PLACE ? !b.placeId && !b.takenAt : b.placeId === placeId),
+      query: (b: Book) =>
+        !q ||
+        [b.title, b.authors, b.publisher, b.translator, b.originalTitle, (b.categoryId && catName.get(b.categoryId)) || '', b.isbn, ...b.tags]
+          .join(' ')
+          .toLowerCase()
+          .includes(q),
+    }
+  }, [deferredQuery, status, placeId, categoryId, catName, rating, lang, tags])
+  type Facet = keyof typeof tests
+  const shown = useMemo(() => {
+    const all = Object.values(tests)
+    return (books ?? []).filter((b) => all.every((f) => f(b))).sort((a, b) => a.title.localeCompare(b.title, 'th'))
+  }, [books, tests])
+  // ตัวเลือกของแต่ละตัวกรองแสดงตามจริง: นับเฉพาะเล่มที่ผ่านตัวกรองอื่นทั้งหมด (ไม่รวมตัวมันเอง จะได้เปลี่ยนค่าได้)
+  const facets = useMemo(() => {
+    const keys = Object.keys(tests) as Facet[]
+    const pool = (skip: Facet) => (books ?? []).filter((b) => keys.every((k) => k === skip || tests[k](b)))
+    const count = (list: Book[], key: (b: Book) => string) => {
+      const out = new Map<string, number>()
+      for (const b of list) out.set(key(b), (out.get(key(b)) ?? 0) + 1)
+      return out
+    }
+    const forRating = pool('rating')
+    // แท็ก (ไม่สนตัวพิมพ์ ใช้ตัวสะกดที่พบก่อน) เรียงจากใช้มากไปน้อย — เลือกหลายแท็กคือต้องมีครบ จึงนับจากเล่มที่แสดงอยู่
+    const tagMap = new Map<string, { name: string; n: number }>()
+    for (const b of (books ?? []).filter((x) => keys.every((k) => tests[k](x))))
       for (const x of new Set(b.tags.map((y) => y.trim()).filter(Boolean))) {
         const k = x.toLowerCase()
-        const cur = out.get(k)
+        const cur = tagMap.get(k)
         if (cur) cur.n++
-        else out.set(k, { name: x, n: 1 })
+        else tagMap.set(k, { name: x, n: 1 })
       }
-    return [...out.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, 'th'))
-  }, [books])
-  // ภาษาที่มีในคลัง พร้อมจำนวนเล่ม (ตัวเลือกของตัวกรองภาษา)
-  const langCounts = useMemo(() => {
-    const out = new Map<string, number>()
-    for (const b of books ?? []) {
-      const k = languageOf(b) || 'none'
-      out.set(k, (out.get(k) ?? 0) + 1)
+    return {
+      status: count(pool('status'), (b) => b.status),
+      place: count(pool('place'), (b) => (b.takenAt ? IN_HAND : b.placeId || NO_PLACE)),
+      category: count(pool('category'), (b) => b.categoryId || NO_CATEGORY),
+      lang: count(pool('lang'), (b) => languageOf(b) || 'none'),
+      rating: new Map(Object.entries(RATING_FILTERS).map(([k, f]) => [k, forRating.filter((b) => f(b.rating ?? 0)).length])),
+      tags: [...tagMap.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, 'th')),
     }
-    return out
-  }, [books])
+  }, [books, tests])
+  const tagCounts = facets.tags
+  const langCounts = facets.lang
+  /** ตัวเลือกนี้แสดงไหม: มีเล่มอยู่จริง หรือเป็นค่าที่เลือกอยู่ (ค่าที่เลือกอยู่ไม่หายไปจากรายการ) */
+  const has = (m: Map<string, number>, k: string, current: string) => Boolean(m.get(k)) || k === current
+  const n = (m: Map<string, number>, k: string) => ` (${m.get(k) ?? 0})`
+  // คลังมีแท็กไหม (ช่องหาแท็กยังอยู่แม้ตัวกรองตอนนี้ไม่เหลือแท็กให้เลือก)
+  const anyTags = useMemo(() => (books ?? []).some((b) => b.tags.length > 0), [books])
 
   // เปลี่ยนเงื่อนไขค้นหาแล้วเริ่มแสดงหน้าแรกใหม่
   useEffect(() => setLimit(PAGE), [deferredQuery, status, placeId, categoryId, rating, lang, tags])
@@ -426,40 +436,47 @@ export function LibraryPage() {
           onChange={(e) => setStatus(e.target.value as ReadingStatus | '')}
         >
           <option value="">{t.library.allStatus}</option>
-          {Object.entries(t.status).map(([k, v]) => (
+          {Object.entries(t.status).filter(([k]) => has(facets.status, k, status)).map(([k, v]) => (
             <option key={k} value={k}>
               {v}
+              {n(facets.status, k)}
             </option>
           ))}
         </select>
         <select aria-label={t.book.place} value={placeId} onChange={(e) => setPlaceId(e.target.value)}>
           <option value="">{t.library.allPlaces}</option>
-          <option value={IN_HAND}>{t.library.inHand}</option>
-          <option value={NO_PLACE}>{t.library.noPlace}</option>
-          {placeGroups(places, bookcases).map((g) => (
-            <optgroup key={g.title} label={g.title}>
-              {g.options.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.label}
-                </option>
-              ))}
-            </optgroup>
-          ))}
+          {has(facets.place, IN_HAND, placeId) && <option value={IN_HAND}>{t.library.inHand}{n(facets.place, IN_HAND)}</option>}
+          {has(facets.place, NO_PLACE, placeId) && <option value={NO_PLACE}>{t.library.noPlace}{n(facets.place, NO_PLACE)}</option>}
+          {placeGroups(places, bookcases)
+            .map((g) => ({ ...g, options: g.options.filter((o) => has(facets.place, o.id, placeId)) }))
+            .filter((g) => g.options.length > 0)
+            .map((g) => (
+              <optgroup key={g.title} label={g.title}>
+                {g.options.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.label}
+                    {n(facets.place, o.id)}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
         </select>
         <select aria-label={t.book.category} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
           <option value="">{t.categories.all}</option>
-          <option value={NO_CATEGORY}>{t.categories.none}</option>
-          {categories.map((c) => (
+          {has(facets.category, NO_CATEGORY, categoryId) && <option value={NO_CATEGORY}>{t.categories.none}{n(facets.category, NO_CATEGORY)}</option>}
+          {categories.filter((c) => has(facets.category, c.id, categoryId)).map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
+              {n(facets.category, c.id)}
             </option>
           ))}
         </select>
         <select aria-label={t.rating.filter} value={rating} onChange={(e) => setRating(e.target.value)}>
           <option value="">{t.rating.all}</option>
-          {Object.keys(RATING_FILTERS).map((k) => (
+          {Object.keys(RATING_FILTERS).filter((k) => has(facets.rating, k, rating)).map((k) => (
             <option key={k} value={k}>
               {t.rating.filters[k as keyof typeof t.rating.filters]}
+              {n(facets.rating, k)}
             </option>
           ))}
         </select>
@@ -472,7 +489,7 @@ export function LibraryPage() {
           ))}
           {(langCounts.get('none') || lang === 'none') && <option value="none">{t.library.noLanguage} ({langCounts.get('none') ?? 0})</option>}
         </select>
-        {tagCounts.length > 0 && (
+        {anyTags && (
           // พิมพ์เพื่อค้นหาแท็ก แล้วเลือกเพิ่มเป็นตัวกรองได้ทีละแท็ก
           <TagPicker
             tags={tagCounts}
